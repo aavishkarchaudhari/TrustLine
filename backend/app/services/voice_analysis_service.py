@@ -116,7 +116,7 @@ class VoiceAnalysisService:
         analyze_url: str | None = None,
         health_url: str | None = None,
         api_key: str | None = None,
-        timeout_seconds: float = 45.0,
+        timeout_seconds: float = 120.0,
     ) -> None:
         self._analyze_url = analyze_url
         self._health_url = health_url
@@ -187,6 +187,8 @@ class VoiceAnalysisService:
         headers = {
             "X-API-Key": api_key.strip(),
             "Accept": "application/json",
+            "ngrok-skip-browser-warning": "true",
+            "User-Agent": "TrustLine",
         }
 
         # Select standard MIME type
@@ -197,15 +199,19 @@ class VoiceAnalysisService:
         )
         files = {"file": (filename, audio_bytes, content_type)}
 
+        settings = get_settings()
+        req_timeout = getattr(settings, "trustline_timeout_seconds", None) or self.timeout_seconds
+
         # 3. Perform asynchronous HTTP request
         logger.info(
-            "Sending audio analysis request to Colab API: %s (filename=%s, size=%d bytes)",
+            "Sending audio analysis request to Colab API: %s (filename=%s, size=%d bytes, timeout=%ss)",
             analyze_url,
             filename,
             len(audio_bytes),
+            req_timeout,
         )
         try:
-            async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+            async with httpx.AsyncClient(timeout=req_timeout) as client:
                 response = await client.post(
                     analyze_url,
                     headers=headers,
@@ -214,13 +220,13 @@ class VoiceAnalysisService:
         except httpx.TimeoutException:
             logger.warning(
                 "Voice analysis API request timed out after %s seconds",
-                self.timeout_seconds,
+                req_timeout,
             )
             return VoiceAnalysisResult(
                 success=False,
                 status="timeout",
                 error_message=(
-                    f"Voice analysis request timed out after {self.timeout_seconds}s."
+                    f"Voice analysis request timed out after {req_timeout}s."
                 ),
             )
         except (httpx.ConnectError, httpx.NetworkError) as exc:
@@ -648,8 +654,11 @@ class VoiceAnalysisService:
             }
 
         try:
-            async with httpx.AsyncClient(timeout=5.0) as client:
-                resp = await client.get(health_url)
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                resp = await client.get(
+                    health_url,
+                    headers={"ngrok-skip-browser-warning": "true", "User-Agent": "TrustLine"},
+                )
                 if resp.status_code == 200:
                     remote_body: Any = None
                     try:

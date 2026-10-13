@@ -1,17 +1,18 @@
 """Laya Content Risk Analysis Service.
 
 Communicates with the second-stage ngrok-hosted Laya model API that evaluates
-spoken/transcript content for fraudulent language patterns and computes a
+audio and spoken/transcript content for fraudulent language patterns and computes a
 dynamic trust score separate from the acoustic voice-spoof pipeline.
 
 Adheres to:
 - Rule P3: Laya output is supplementary evidence, not a final verdict.
 - Rule P10: No scoring logic lives here; only raw model output is extracted.
-- Privacy by Default (Rule 10, FR-PV-2): Raw transcript bytes are transient.
+- Privacy by Default (Rule 10, FR-PV-2): Raw audio/transcript bytes are transient.
 """
 
 import logging
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -20,7 +21,7 @@ from app.config import get_settings
 
 logger = logging.getLogger(__name__)
 
-LAYA_DEFAULT_TIMEOUT = 60.0
+LAYA_DEFAULT_TIMEOUT = 300.0
 
 
 @dataclass
@@ -70,31 +71,42 @@ class LayaAnalysisService:
     def __init__(
         self,
         analyze_url: str | None = None,
+        api_secret: str | None = None,
         timeout_seconds: float = LAYA_DEFAULT_TIMEOUT,
     ) -> None:
         self._analyze_url = analyze_url
+        self._api_secret = api_secret
         self.timeout_seconds = timeout_seconds
 
-    def _get_analyze_url(self) -> str | None:
+    def _get_config(self) -> tuple[str | None, str | None]:
         settings = get_settings()
-        return self._analyze_url or settings.laya_analyze_url
+        analyze_url = self._analyze_url or settings.laya_analyze_url
+        api_secret = self._api_secret or settings.laya_api_secret
+        return analyze_url, api_secret
 
     async def analyze(
         self,
-        transcript: str,
+        transcript: str | None = None,
         audio_bytes: bytes | None = None,
         filename: str = "audio.wav",
     ) -> LayaAnalysisResult:
-        """Send transcript (and optionally audio) to the Laya API.
+        """Send audio recording (or transcript) to the Laya API.
 
         The endpoint at /analyzelaya accepts multipart form data:
-          - transcript (text field, required)
-          - file (audio file, optional)
+          - file: audio file (.wav, .mp3, etc.) - required by Laya audio model
+          - Authentication: Authorization: Bearer <LAYA_API_SECRET>
 
-        Returns a LayaAnalysisResult with the model's content risk assessment.
+        Returns a LayaAnalysisResult with the model's content risk assessment:
+          - dynamic_trust_score: float (0-100)
+          - risk_level: str
+          - red_flags_detected: list[str]
+          - explanation: str
+          - cross_channel_verification_required: bool
+          - recommended_actions: list[str]
+
         Never raises; all failures are encapsulated in result.success=False.
         """
-        analyze_url = self._get_analyze_url()
+        analyze_url, api_secret = self._get_config()
         if not analyze_url:
             return LayaAnalysisResult(
                 success=False,
@@ -102,44 +114,70 @@ class LayaAnalysisService:
                 error_message="LAYA_ANALYZE_URL is not configured.",
             )
 
-        if not transcript or not transcript.strip():
-            return LayaAnalysisResult(
-                success=False,
-                status="invalid_input",
-                error_message="Transcript is empty; Laya analysis requires spoken content.",
-            )
-
-        # Build multipart form
-        form_data: dict[str, Any] = {"transcript": transcript}
-        files: dict[str, Any] | None = None
-        if audio_bytes:
-            files = {"file": (filename, audio_bytes, "application/octet-stream")}
-
         headers = {
             "ngrok-skip-browser-warning": "true",
-            "Content-Type": "application/json",
+            "User-Agent": "TrustLine",
             "Accept": "application/json",
         }
+        if api_secret and api_secret.strip():
+            headers["Authorization"] = f"Bearer {api_secret.strip()}"
+
+        settings = get_settings()
+        req_timeout = getattr(settings, "laya_timeout_seconds", None) or self.timeout_seconds
 
         logger.info(
-            "Sending Laya content analysis request to %s (conversation_len=%d)",
+            "Sending Laya content analysis request to %s (has_audio=%s, filename=%s, timeout=%ss)",
             analyze_url,
-            len(transcript),
+            bool(audio_bytes),
+            filename,
+            req_timeout,
+        )
+
+        timeout_config = httpx.Timeout(
+            timeout=req_timeout,
+            connect=30.0,
+            read=req_timeout,
+            write=60.0,
+            pool=30.0,
         )
 
         try:
-            async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
-                response = await client.post(
-                    analyze_url,
-                    json={"conversation": transcript},
-                    headers=headers,
-                )
+            async with httpx.AsyncClient(timeout=timeout_config) as client:
+                if audio_bytes:
+                    ext = Path(filename).suffix.lower()
+                    content_type = (
+                        "audio/wav"
+                        if ext == ".wav"
+                        else "audio/mpeg"
+                        if ext == ".mp3"
+                        else "application/octet-stream"
+                    )
+                    files = {"file": (filename, audio_bytes, content_type)}
+                    response = await client.post(
+                        analyze_url,
+                        headers=headers,
+                        files=files,
+                    )
+                elif transcript and transcript.strip():
+                    # Fallback if text-only assessment: send JSON
+                    headers["Content-Type"] = "application/json"
+                    response = await client.post(
+                        analyze_url,
+                        json={"conversation": transcript, "transcript": transcript},
+                        headers=headers,
+                    )
+                else:
+                    return LayaAnalysisResult(
+                        success=False,
+                        status="invalid_input",
+                        error_message="Neither audio recording nor transcript provided for Laya analysis.",
+                    )
         except httpx.TimeoutException:
-            logger.warning("Laya API request timed out after %ss", self.timeout_seconds)
+            logger.warning("Laya API request timed out after %ss", req_timeout)
             return LayaAnalysisResult(
                 success=False,
                 status="timeout",
-                error_message=f"Laya analysis timed out after {self.timeout_seconds}s.",
+                error_message=f"Laya analysis timed out after {req_timeout}s.",
             )
         except (httpx.ConnectError, httpx.NetworkError) as exc:
             logger.warning("Laya API unreachable: %s", exc)
@@ -157,6 +195,31 @@ class LayaAnalysisService:
             )
 
         logger.info("Laya API response: HTTP %d", response.status_code)
+
+        if response.status_code in (401, 403):
+            return LayaAnalysisResult(
+                success=False,
+                status="auth_failed",
+                error_message="Laya API authentication failed (invalid LAYA_API_SECRET).",
+            )
+
+        if response.status_code == 422:
+            detail_msg = "Laya rejected uploaded audio format or parameters."
+            try:
+                err_body = response.json()
+                if isinstance(err_body, dict) and "detail" in err_body:
+                    detail_str = str(err_body["detail"])
+                    if "Whisper could not detect speech" in detail_str:
+                        detail_msg = "Whisper could not detect intelligible speech in the audio recording."
+                    else:
+                        detail_msg = f"Laya payload rejected: {detail_str}"
+            except Exception:
+                pass
+            return LayaAnalysisResult(
+                success=False,
+                status="invalid_payload",
+                error_message=detail_msg,
+            )
 
         if response.status_code >= 500:
             return LayaAnalysisResult(
@@ -238,20 +301,23 @@ class LayaAnalysisService:
 
     async def check_health(self) -> dict[str, Any]:
         """Probe the Laya health endpoint."""
-        analyze_url = self._get_analyze_url()
+        analyze_url, api_secret = self._get_config()
         if not analyze_url:
             return {"status": "not_configured", "reachable": False}
 
-        # Derive health URL from base
         base = analyze_url.replace("/analyzelaya", "")
         health_url = f"{base}/healthlaya"
 
+        headers = {
+            "ngrok-skip-browser-warning": "true",
+            "User-Agent": "TrustLine",
+        }
+        if api_secret and api_secret.strip():
+            headers["Authorization"] = f"Bearer {api_secret.strip()}"
+
         try:
-            async with httpx.AsyncClient(timeout=5.0) as client:
-                resp = await client.get(
-                    health_url,
-                    headers={"ngrok-skip-browser-warning": "true"},
-                )
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                resp = await client.get(health_url, headers=headers)
                 if resp.status_code == 200:
                     try:
                         body: Any = resp.json()

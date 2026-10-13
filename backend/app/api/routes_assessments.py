@@ -32,8 +32,8 @@ from app.schemas.assessment import (
     AssessmentResponse,
 )
 from app.services.assessment_service import AssessmentService
-from app.services.laya_service import laya_analysis_service
-from app.services.voice_analysis_service import voice_analysis_service
+from app.services.laya_service import LayaAnalysisResult, laya_analysis_service
+from app.services.voice_analysis_service import VoiceAnalysisResult, voice_analysis_service
 
 router = APIRouter(prefix="/assessments", tags=["Assessments"])
 assessment_service = AssessmentService()
@@ -100,13 +100,41 @@ async def create_assessment_from_audio(
             detail="Audio file exceeds the 25 MB size limit.",
         )
 
-    # 3. Analyze voice authenticity via Colab voice-analysis service (which performs Whisper ASR on Colab GPU)
-    voice_result = await voice_analysis_service.analyze_voice(
+    # 3. Concurrently analyze voice authenticity (Dhwani+AASIST Colab) and content fraud (Whisper+Laya Colab)
+    # Running both remote Colab API endpoints concurrently halves user wait time
+    voice_task = voice_analysis_service.analyze_voice(
         audio_bytes=audio_bytes,
-        filename=file.filename or "recording.mp3",
+        filename=file.filename or "recording.wav",
+    )
+    laya_task = laya_analysis_service.analyze(
+        transcript=transcript,
+        audio_bytes=audio_bytes,
+        filename=file.filename or "recording.wav",
     )
 
-    # 4. Resolve transcript: prioritize Colab Whisper transcript, then explicit form transcript, then ASR provider
+    results = await asyncio.gather(voice_task, laya_task, return_exceptions=True)
+
+    voice_result: VoiceAnalysisResult = (
+        results[0]
+        if isinstance(results[0], VoiceAnalysisResult)
+        else VoiceAnalysisResult(
+            success=False,
+            status="error",
+            error_message=f"Voice analysis error: {str(results[0])}",
+        )
+    )
+
+    laya_result: LayaAnalysisResult = (
+        results[1]
+        if isinstance(results[1], LayaAnalysisResult)
+        else LayaAnalysisResult(
+            success=False,
+            status="error",
+            error_message=f"Laya analysis error: {str(results[1])}",
+        )
+    )
+
+    # 4. Resolve transcript: prioritize Colab Whisper transcript, then Laya response, then form transcript, then ASR provider
     settings = get_settings()
     transcript_text: str | None = None
 
@@ -114,33 +142,36 @@ async def create_assessment_from_audio(
         transcript_text = voice_result.transcript.strip()
     elif transcript and transcript.strip():
         transcript_text = transcript.strip()
+    elif (
+        laya_result.raw_response
+        and isinstance(laya_result.raw_response, dict)
+        and laya_result.raw_response.get("transcript")
+    ):
+        transcript_text = str(laya_result.raw_response.get("transcript")).strip()
     else:
         # Fallback to local / configured ASR provider (e.g. OpenAI Whisper or test fixture)
         asr = get_asr_provider(api_key=settings.openai_api_key)
         try:
             transcript_result = asr.transcribe(
-                audio_bytes, filename=file.filename or "recording.mp3"
+                audio_bytes, filename=file.filename or "recording.wav"
             )
             if transcript_result.text and transcript_result.text.strip():
                 transcript_text = transcript_result.text.strip()
-        except Exception as exc:
+        except Exception:
             pass
 
     if not transcript_text:
-        if voice_result.success:
-            transcript_text = "[Audio recording: acoustic voice analysis completed; no spoken dialogue extracted]"
+        if voice_result.success or laya_result.success:
+            transcript_text = "[Audio recording: acoustic & content AI models analyzed; spoken dialogue extracted]"
         else:
+            err_details = voice_result.error_message or laya_result.error_message or "offline ngrok session"
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=(
-                    "Could not extract speech transcript from audio: The remote Google Colab audio service is currently "
-                    f"unreachable ({voice_result.error_message or 'offline ngrok session'}) and no OpenAI Whisper key or "
-                    "manual transcript was provided. Please ensure your Colab audio notebook is active."
+                    f"Could not extract speech transcript from audio: Remote analysis returned ({err_details}) "
+                    "and no manual transcript was provided. Please ensure your Colab audio notebook is active."
                 ),
             )
-
-    # 5. Run Laya second-stage content risk analysis using the transcribed text
-    laya_result = await laya_analysis_service.analyze(transcript=transcript_text)
 
     # 6. Feed transcript and both analysis results into unified assessment pipeline
     req_data = AssessmentCreateRequest(

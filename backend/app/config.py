@@ -25,9 +25,12 @@ class Settings(BaseSettings):
     trustline_health_url: str | None = None
     trustline_analyze_url: str | None = None
     trustline_api_key: str | None = None
+    trustline_timeout_seconds: float = 120.0
 
     # Laya second-stage content/text risk analysis API
     laya_analyze_url: str | None = None
+    laya_api_secret: str | None = None
+    laya_timeout_seconds: float = 300.0
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8", "extra": "ignore"}
 
