@@ -1,0 +1,24 @@
+# Risk weight configuration
+# All scoring weights, per-group caps, and risk-level thresholds live here.
+# Changing a value here changes the score — no code edits needed.
+
+groups:
+  relationship:
+    cap: 25
+  request:
+    cap: 30
+  behavior:
+    cap: 25
+  channel:
+    cap: 10
+  voice:
+    cap: 10
+
+thresholds:
+  low_max: 24
+  medium_max: 49
+  high_max: 74
+  # 75-100 is Critical
+
+# Rules are defined in Phase 3.  This file is a stub for Phase 0.
+rules: []

@@ -1,0 +1,5 @@
+# Pattern configuration for request and behavior analysis.
+# Populated in Phase 4.
+
+request_patterns: {}
+behavior_patterns: {}
