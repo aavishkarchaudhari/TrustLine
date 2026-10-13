@@ -118,6 +118,18 @@ class AssessmentService:
 
         # Process Laya second-stage content risk analysis if provided
         laya_doc_data: dict[str, Any] | None = None
+
+        # Laya-derived boolean signals — extracted so they can feed into the RiskEngine.
+        # The regex-based RequestAnalyzer and the Laya AI model are complementary sources;
+        # a signal is considered present if *either* source detects it (Rule P3).
+        laya_urgency = False
+        laya_secrecy = False
+        laya_threatening = False
+        laya_money_transfer = False
+        laya_confidential_info = False
+        laya_otp = False
+        laya_password_pin = False
+
         if laya_result is not None:
             laya_doc_data = laya_result.to_dict()
             if not laya_result.success:
@@ -125,6 +137,36 @@ class AssessmentService:
                 missing_items.append(
                     f"Content risk analysis unavailable ({reason})"
                 )
+            else:
+                # Normalise red_flag strings to lowercase for keyword matching
+                flags_lower = [f.lower() for f in laya_result.red_flags_detected]
+
+                def _any_flag(*keywords: str) -> bool:
+                    return any(
+                        any(kw in flag for kw in keywords)
+                        for flag in flags_lower
+                    )
+
+                laya_urgency = (
+                    _any_flag("urgency", "urgent", "pressure", "immediate", "hurry", "rush")
+                    or laya_result.cross_channel_verification_required
+                )
+                laya_secrecy = _any_flag("secrecy", "secret", "confidential", "isolat", "dont tell", "don't tell")
+                laya_threatening = _any_flag("threat", "coer", "intimidat", "legal action", "arrest", "police", "jail")
+                laya_money_transfer = _any_flag("payment", "money", "transfer", "fund", "deposit", "invest", "lottery", "prize", "won", "winning")
+                laya_confidential_info = _any_flag("personal info", "identity", "document", "aadhaar", "pan", "cvv", "card detail")
+                laya_otp = _any_flag("otp", "one-time", "one time", "verification code")
+                laya_password_pin = _any_flag("password", "pin", "mpin", "atm pin")
+
+                # If Laya reports HIGH or CRITICAL but none of the keyword flags fired,
+                # treat that as a generic urgency signal so the score is never left at
+                # its baseline when the AI explicitly flags elevated risk.
+                if laya_result.risk_level in ("HIGH", "CRITICAL") and not any([
+                    laya_urgency, laya_secrecy, laya_threatening,
+                    laya_money_transfer, laya_confidential_info,
+                    laya_otp, laya_password_pin,
+                ]):
+                    laya_urgency = True
 
         signals = Signals(
             number_matches_saved_contact=identity_signals.number_matches_saved_contact,
@@ -143,15 +185,17 @@ class AssessmentService:
             channel_sudden_change=False,
             no_contacts_available=not has_contacts,
             identity_independently_verified=False,
-            money_transfer_requested=req_result.money_transfer.detected,
+            # Request signals: regex OR Laya AI
+            money_transfer_requested=req_result.money_transfer.detected or laya_money_transfer,
             new_destination=req_result.new_destination.detected,
             unusual_amount=beh_result.unusual_amount,
-            confidential_info_requested=req_result.confidential_info.detected,
-            otp_requested=req_result.otp_request.detected,
-            password_pin_requested=req_result.password_request.detected,
-            urgency_detected=req_result.urgency.detected,
-            secrecy_detected=req_result.secrecy.detected,
-            threatening_language_detected=req_result.threatening.detected,
+            confidential_info_requested=req_result.confidential_info.detected or laya_confidential_info,
+            otp_requested=req_result.otp_request.detected or laya_otp,
+            password_pin_requested=req_result.password_request.detected or laya_password_pin,
+            # Behavioral signals: regex OR Laya AI
+            urgency_detected=req_result.urgency.detected or laya_urgency,
+            secrecy_detected=req_result.secrecy.detected or laya_secrecy,
+            threatening_language_detected=req_result.threatening.detected or laya_threatening,
             unusual_time=beh_result.unusual_time,
             voice_analyzed=voice_analyzed,
             spoof_score=spoof_score,
