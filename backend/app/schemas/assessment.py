@@ -104,6 +104,10 @@ class AssessmentResponse(BaseModel):
         default=None,
         description="Preserved raw model outputs and provenance from voice API",
     )
+    laya_analysis: dict[str, Any] | None = Field(
+        default=None,
+        description="Second-stage Laya content/text risk model outputs",
+    )
 
 
 class AssessmentListItemResponse(BaseModel):

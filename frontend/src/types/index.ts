@@ -102,6 +102,8 @@ export interface VoiceAnalysisData {
   status: string;
   analyzed?: boolean;
   spoof_score?: number | null;
+  transcript?: string | null;
+  transcript_from_colab?: string | null;
   request_id?: string | null;
   call_duration_seconds?: number | null;
   voice_analysis_result?: string | null;
@@ -119,6 +121,19 @@ export interface VoiceAnalysisData {
   } | null;
   recommended_action?: string | null;
   interpretation_note?: string | null;
+  error_message?: string | null;
+}
+
+/** Second-stage Laya content/text risk analysis output */
+export interface LayaAnalysisData {
+  success: boolean;
+  status: string;                            // success | not_configured | timeout | ...
+  dynamic_trust_score?: number | null;       // 0–100 raw model score
+  risk_level?: string | null;               // "LOW" | "MEDIUM" | "HIGH" | "CRITICAL"
+  red_flags_detected?: string[];
+  explanation?: string | null;
+  cross_channel_verification_required?: boolean;
+  recommended_actions?: string[];
   error_message?: string | null;
 }
 
@@ -145,6 +160,7 @@ export interface AssessmentResponse {
   limitations?: string;              // standing limitation notice text
   limitations_notice?: string;
   voice_analysis?: VoiceAnalysisData | null;
+  laya_analysis?: LayaAnalysisData | null;
   transcript?: string | null;        // only if consent_to_store_transcript=true
   created_at: string;
 }

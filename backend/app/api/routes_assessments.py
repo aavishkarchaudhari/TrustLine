@@ -10,6 +10,7 @@ Guarantees:
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+import asyncio
 
 from fastapi import (
     APIRouter,
@@ -31,6 +32,7 @@ from app.schemas.assessment import (
     AssessmentResponse,
 )
 from app.services.assessment_service import AssessmentService
+from app.services.laya_service import laya_analysis_service
 from app.services.voice_analysis_service import voice_analysis_service
 
 router = APIRouter(prefix="/assessments", tags=["Assessments"])
@@ -46,9 +48,11 @@ async def create_assessment(
     current_user: dict[str, Any] = Depends(get_current_user),
 ) -> AssessmentResponse:
     """Create a new fraud risk assessment from an interaction transcript."""
+    laya_result = await laya_analysis_service.analyze(transcript=payload.transcript)
     return await assessment_service.create_assessment(
         user_id=current_user["user_id"],
         request_data=payload,
+        laya_result=laya_result,
     )
 
 
@@ -61,6 +65,7 @@ async def create_assessment_from_audio(
     file: UploadFile = File(
         ..., description="Audio file recording (.mp3, .wav, .m4a, .ogg, etc.)"
     ),
+    transcript: str | None = Form(default=None),
     reported_caller_number: str | None = Form(default=None),
     claimed_identity: str | None = Form(default=None),
     channel: str = Form(default="cellular_call"),
@@ -69,9 +74,9 @@ async def create_assessment_from_audio(
     consent_to_store_transcript: bool = Form(default=False),
     current_user: dict[str, Any] = Depends(get_current_user),
 ) -> AssessmentResponse:
-    """Upload an audio recording, transcribe via Whisper, and assess fraud risk.
+    """Upload an audio recording, analyze voice & speech via Colab models, and assess fraud risk.
 
-    Privacy Guarantee: Raw audio bytes are discarded immediately after transcription (FR-PV-2).
+    Privacy Guarantee: Raw audio bytes are discarded immediately after analysis (FR-PV-2).
     """
     # 1. Validate file extension
     ext = Path(file.filename or "").suffix.lower()
@@ -95,35 +100,51 @@ async def create_assessment_from_audio(
             detail="Audio file exceeds the 25 MB size limit.",
         )
 
-    # 3. Transcribe via Whisper provider
-    settings = get_settings()
-    asr = get_asr_provider(api_key=settings.openai_api_key)
-
-    try:
-        transcript_result = asr.transcribe(
-            audio_bytes, filename=file.filename or "recording.mp3"
-        )
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"ASR transcription failed: {str(exc)}",
-        )
-
-    if not transcript_result.text or not transcript_result.text.strip():
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Could not extract intelligible speech from the audio file.",
-        )
-
-    # 4. Analyze voice authenticity via Colab voice-analysis service
+    # 3. Analyze voice authenticity via Colab voice-analysis service (which performs Whisper ASR on Colab GPU)
     voice_result = await voice_analysis_service.analyze_voice(
         audio_bytes=audio_bytes,
         filename=file.filename or "recording.mp3",
     )
 
-    # 5. Feed transcript and voice analysis evidence into unified assessment pipeline
+    # 4. Resolve transcript: prioritize Colab Whisper transcript, then explicit form transcript, then ASR provider
+    settings = get_settings()
+    transcript_text: str | None = None
+
+    if voice_result.transcript and voice_result.transcript.strip():
+        transcript_text = voice_result.transcript.strip()
+    elif transcript and transcript.strip():
+        transcript_text = transcript.strip()
+    else:
+        # Fallback to local / configured ASR provider (e.g. OpenAI Whisper or test fixture)
+        asr = get_asr_provider(api_key=settings.openai_api_key)
+        try:
+            transcript_result = asr.transcribe(
+                audio_bytes, filename=file.filename or "recording.mp3"
+            )
+            if transcript_result.text and transcript_result.text.strip():
+                transcript_text = transcript_result.text.strip()
+        except Exception as exc:
+            pass
+
+    if not transcript_text:
+        if voice_result.success:
+            transcript_text = "[Audio recording: acoustic voice analysis completed; no spoken dialogue extracted]"
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "Could not extract speech transcript from audio: The remote Google Colab audio service is currently "
+                    f"unreachable ({voice_result.error_message or 'offline ngrok session'}) and no OpenAI Whisper key or "
+                    "manual transcript was provided. Please ensure your Colab audio notebook is active."
+                ),
+            )
+
+    # 5. Run Laya second-stage content risk analysis using the transcribed text
+    laya_result = await laya_analysis_service.analyze(transcript=transcript_text)
+
+    # 6. Feed transcript and both analysis results into unified assessment pipeline
     req_data = AssessmentCreateRequest(
-        transcript=transcript_result.text,
+        transcript=transcript_text,
         reported_caller_number=reported_caller_number,
         claimed_identity=claimed_identity,
         channel=channel,
@@ -136,6 +157,7 @@ async def create_assessment_from_audio(
         user_id=current_user["user_id"],
         request_data=req_data,
         voice_result=voice_result,
+        laya_result=laya_result,
     )
 
 

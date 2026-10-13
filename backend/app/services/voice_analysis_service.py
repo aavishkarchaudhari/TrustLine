@@ -48,6 +48,7 @@ class VoiceAnalysisResult:
     status: str  # success, unavailable, auth_failed, timeout, server_error, etc.
     analyzed: bool = False
     spoof_score: float | None = None  # Normalized score in [0.0, 1.0], or None
+    transcript: str | None = None     # Whisper transcript returned by Colab API
     request_id: str | None = None
     call_duration_seconds: float | None = None
     voice_analysis_result: str | None = None
@@ -72,6 +73,8 @@ class VoiceAnalysisResult:
             "analyzed": self.analyzed,
             "spoof_score": self.spoof_score,
         }
+        if self.transcript:
+            data["transcript_from_colab"] = self.transcript
         if self.request_id:
             data["request_id"] = self.request_id
         if self.call_duration_seconds is not None:
@@ -307,6 +310,15 @@ class VoiceAnalysisService:
         request_id = str(data.get("request_id") or "") or None
         remote_status = str(data.get("status") or "completed")
 
+        # Extract Whisper transcript produced by Colab (avoids calling OpenAI directly)
+        colab_transcript: str | None = None
+        for _t_key in ("transcript", "transcription", "text", "whisper_transcript"):
+            _t_val = data.get(_t_key)
+            if isinstance(_t_val, str) and _t_val.strip():
+                colab_transcript = _t_val.strip()
+                break
+
+
         call_duration = data.get("call_duration_seconds")
         call_duration_seconds: float | None = None
         if isinstance(call_duration, (int, float)):
@@ -436,6 +448,7 @@ class VoiceAnalysisService:
             status="success",
             analyzed=analyzed,
             spoof_score=spoof_score,
+            transcript=colab_transcript,
             request_id=request_id,
             call_duration_seconds=call_duration_seconds,
             voice_analysis_result=va_result_str,

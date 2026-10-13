@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     trustline_analyze_url: str | None = None
     trustline_api_key: str | None = None
 
+    # Laya second-stage content/text risk analysis API
+    laya_analyze_url: str | None = None
+
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8", "extra": "ignore"}
 
 

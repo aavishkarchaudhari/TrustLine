@@ -24,6 +24,7 @@ from app.schemas.assessment import (
     AssessmentListItemResponse,
     AssessmentResponse,
 )
+from app.services.laya_service import LayaAnalysisResult
 from app.services.voice_analysis_service import VoiceAnalysisResult
 
 
@@ -40,6 +41,7 @@ class AssessmentService:
         user_id: str,
         request_data: AssessmentCreateRequest,
         voice_result: VoiceAnalysisResult | None = None,
+        laya_result: LayaAnalysisResult | None = None,
     ) -> AssessmentResponse:
         """Create and persist a new fraud risk assessment."""
         # 1. Load user's trusted contacts
@@ -112,6 +114,16 @@ class AssessmentService:
                 reason = voice_result.error_message or f"status {voice_result.status}"
                 missing_items.append(
                     f"Voice authenticity analysis unavailable ({reason})"
+                )
+
+        # Process Laya second-stage content risk analysis if provided
+        laya_doc_data: dict[str, Any] | None = None
+        if laya_result is not None:
+            laya_doc_data = laya_result.to_dict()
+            if not laya_result.success:
+                reason = laya_result.error_message or f"status {laya_result.status}"
+                missing_items.append(
+                    f"Content risk analysis unavailable ({reason})"
                 )
 
         signals = Signals(
@@ -208,6 +220,7 @@ class AssessmentService:
             "consent_to_store_transcript": request_data.consent_to_store_transcript,
             "transcript": stored_transcript,
             "voice_analysis": voice_doc_data,
+            "laya_analysis": laya_doc_data,
         }
 
         # 9. Persist to MongoDB
