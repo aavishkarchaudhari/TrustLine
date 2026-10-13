@@ -1,20 +1,12 @@
 /**
- * ContactsPage — Phase 2 UI for managing trusted contacts.
- *
- * Features:
- * - List all contacts with their verified numbers, channels, and notes
- * - Add new contact via an inline slide-in form
- * - Edit existing contact
- * - Delete contact with confirmation
- * - Navigate back to Dashboard
+ * ContactsPage — Phase 2 UI for managing trusted contacts in light-theme SaaS design.
  */
 
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
+import { Navbar } from "../components/Navbar";
 import { apiClient } from "../api/client";
 import type { ContactResponse, ContactCreate, ContactUpdate } from "../types";
-
-/* ---- Helpers ---- */
 
 const CHANNEL_LABELS: Record<string, string> = {
   cellular_call: "Phone Call",
@@ -29,22 +21,15 @@ function channelLabel(ch: string): string {
   return CHANNEL_LABELS[ch] ?? ch;
 }
 
-/* ============================================================
-   ContactsPage
-   ============================================================ */
-
 export default function ContactsPage() {
   const navigate = useNavigate();
   const [contacts, setContacts] = useState<ContactResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Form state: null = hidden; "new" = add form; contactId = edit form
   const [formTarget, setFormTarget] = useState<"new" | string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-
-  /* ---- Data fetching ---- */
 
   const fetchContacts = useCallback(async () => {
     try {
@@ -67,8 +52,6 @@ export default function ContactsPage() {
     fetchContacts();
   }, [fetchContacts]);
 
-  /* ---- Delete ---- */
-
   const handleDelete = async (contactId: string) => {
     setDeleting(true);
     try {
@@ -82,8 +65,6 @@ export default function ContactsPage() {
     }
   };
 
-  /* ---- Render ---- */
-
   const editingContact =
     formTarget && formTarget !== "new"
       ? contacts.find((c) => c.contact_id === formTarget) ?? null
@@ -91,112 +72,58 @@ export default function ContactsPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-950 via-gray-900 to-slate-950 flex items-center justify-center">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-10 h-10 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
-          <p className="text-gray-500 text-sm">Loading contacts…</p>
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-9 h-9 border-3 border-blue-600 border-t-transparent rounded-full animate-spin" />
+          <p className="text-slate-500 text-sm font-medium">Loading Contacts…</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-gray-900 to-slate-950">
-      {/* ---- Header ---- */}
-      <header className="border-b border-gray-800/50 bg-gray-950/60 backdrop-blur-xl sticky top-0 z-50">
-        <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
-          {/* Logo + Back */}
-          <div className="flex items-center gap-4">
-            <button
-              id="back-to-dashboard"
-              onClick={() => navigate("/")}
-              className="flex items-center gap-1.5 text-gray-400 hover:text-white transition-colors duration-200 cursor-pointer text-sm"
-            >
-              <svg
-                className="w-4 h-4"
-                fill="none"
-                viewBox="0 0 24 24"
-                strokeWidth="2"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M15.75 19.5 8.25 12l7.5-7.5"
-                />
-              </svg>
-              Dashboard
-            </button>
-            <div className="w-px h-5 bg-gray-800" />
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-400 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/20">
-                <svg
-                  className="w-4 h-4 text-white"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  strokeWidth="1.8"
-                  stroke="currentColor"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z"
-                  />
-                </svg>
-              </div>
-              <h1 className="text-lg font-bold text-white tracking-tight">
-                Trusted Contacts
-              </h1>
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+      <Navbar />
+
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        {/* Header bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
+          <div>
+            <div className="flex items-center gap-2 mb-1">
+              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                Phase 2 Trusted Directory
+              </span>
             </div>
+            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
+              Trusted Contacts Registry
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+              Verified phone numbers used to detect impersonation and calculate baseline relationship scores.
+            </p>
           </div>
 
-          {/* Add button */}
           <button
             id="add-contact-button"
             onClick={() => setFormTarget("new")}
-            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium px-4 py-2 rounded-xl transition-all duration-200 shadow-lg shadow-blue-500/20 cursor-pointer"
+            className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-sm shadow-blue-600/25 transition-all self-start sm:self-center cursor-pointer"
           >
-            <svg
-              className="w-4 h-4"
-              fill="none"
-              viewBox="0 0 24 24"
-              strokeWidth="2.5"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M12 4.5v15m7.5-7.5h-15"
-              />
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
             </svg>
             Add Contact
           </button>
         </div>
-      </header>
 
-      {/* ---- Main ---- */}
-      <main className="max-w-5xl mx-auto px-6 py-8">
-        {/* Error banner */}
+        {/* Error notice */}
         {error && (
-          <div className="mb-6 flex items-center gap-3 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3 text-red-400 text-sm">
-            <svg
-              className="w-4 h-4 shrink-0"
-              fill="none"
-              viewBox="0 0 24 24"
-              strokeWidth="1.8"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z"
-              />
-            </svg>
-            {error}
-            <button
-              className="ml-auto text-red-400/60 hover:text-red-400 cursor-pointer"
-              onClick={() => setError(null)}
-            >
+          <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-800 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <svg className="w-4 h-4 text-red-600 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>{error}</span>
+            </div>
+            <button onClick={() => setError(null)} className="text-red-600 font-bold hover:underline">
               ✕
             </button>
           </div>
@@ -204,147 +131,96 @@ export default function ContactsPage() {
 
         {/* Empty state */}
         {contacts.length === 0 && !formTarget && (
-          <div className="flex flex-col items-center justify-center py-24 text-center">
-            <div className="w-16 h-16 rounded-2xl bg-gray-800/50 border border-gray-700/40 flex items-center justify-center mb-5">
-              <svg
-                className="w-8 h-8 text-gray-600"
-                fill="none"
-                viewBox="0 0 24 24"
-                strokeWidth="1.5"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z"
-                />
+          <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center max-w-md mx-auto shadow-sm">
+            <div className="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 mx-auto flex items-center justify-center mb-4">
+              <svg className="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
               </svg>
             </div>
-            <h2 className="text-lg font-semibold text-gray-300 mb-2">
-              No trusted contacts yet
-            </h2>
-            <p className="text-gray-500 text-sm max-w-sm leading-relaxed mb-6">
-              Add people you trust — family, friends, bank contacts — so
-              TrustLine can compare reported callers against them.
+            <h3 className="text-base font-bold text-slate-900">No Trusted Contacts Saved</h3>
+            <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+              Add verified phone numbers of family, bank representatives, or executives. TrustLine uses this directory to detect spoofed calls.
             </p>
             <button
-              id="add-first-contact"
               onClick={() => setFormTarget("new")}
-              className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium px-5 py-2.5 rounded-xl transition-all duration-200 cursor-pointer"
+              className="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 shadow-sm"
             >
-              <svg
-                className="w-4 h-4"
-                fill="none"
-                viewBox="0 0 24 24"
-                strokeWidth="2.5"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M12 4.5v15m7.5-7.5h-15"
-                />
-              </svg>
-              Add your first contact
+              Add Your First Contact
             </button>
           </div>
         )}
 
-        {/* Contact form (new or edit) */}
+        {/* Form Modal / Accordion */}
         {formTarget && (
-          <div className="mb-8">
-            <ContactForm
-              existing={editingContact}
-              onSave={async (data) => {
-                try {
-                  if (formTarget === "new") {
-                    const created = await apiClient.createContact(
-                      data as ContactCreate,
-                    );
-                    setContacts((prev) => [created, ...prev]);
-                  } else {
-                    const updated = await apiClient.updateContact(
-                      formTarget,
-                      data as ContactUpdate,
-                    );
-                    setContacts((prev) =>
-                      prev.map((c) =>
-                        c.contact_id === formTarget ? updated : c,
-                      ),
-                    );
-                  }
-                  setFormTarget(null);
-                } catch (e: unknown) {
-                  throw e; // bubble to form
-                }
-              }}
-              onCancel={() => setFormTarget(null)}
-            />
-          </div>
+          <ContactForm
+            existing={editingContact}
+            onSave={async (data) => {
+              if (formTarget === "new") {
+                const created = await apiClient.createContact(data as ContactCreate);
+                setContacts((prev) => [created, ...prev]);
+              } else {
+                const updated = await apiClient.updateContact(formTarget, data as ContactUpdate);
+                setContacts((prev) =>
+                  prev.map((c) => (c.contact_id === formTarget ? updated : c))
+                );
+              }
+              setFormTarget(null);
+            }}
+            onCancel={() => setFormTarget(null)}
+          />
         )}
 
-        {/* Contact list */}
+        {/* Contact List Cards */}
         {contacts.length > 0 && (
-          <div className="space-y-4">
-            <p className="text-sm text-gray-500 mb-1">
-              {contacts.length} contact{contacts.length !== 1 ? "s" : ""}
-            </p>
-            {contacts.map((contact) => (
-              <ContactCard
-                key={contact.contact_id}
-                contact={contact}
-                onEdit={() => setFormTarget(contact.contact_id)}
-                onDelete={() => setDeleteTarget(contact.contact_id)}
-              />
-            ))}
+          <div className="space-y-3">
+            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block">
+              {contacts.length} Registered Contact{contacts.length !== 1 ? "s" : ""}
+            </span>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {contacts.map((contact) => (
+                <ContactCard
+                  key={contact.contact_id}
+                  contact={contact}
+                  onEdit={() => setFormTarget(contact.contact_id)}
+                  onDelete={() => setDeleteTarget(contact.contact_id)}
+                />
+              ))}
+            </div>
           </div>
         )}
       </main>
 
-      {/* ---- Delete confirmation modal ---- */}
+      {/* Delete confirmation modal */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4">
-          <div className="bg-gray-900 border border-gray-700/60 rounded-2xl p-6 max-w-sm w-full shadow-2xl">
-            <div className="w-12 h-12 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center mx-auto mb-4">
-              <svg
-                className="w-6 h-6 text-red-400"
-                fill="none"
-                viewBox="0 0 24 24"
-                strokeWidth="1.8"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0"
-                />
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 max-w-sm w-full shadow-xl">
+            <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mx-auto mb-4">
+              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
               </svg>
             </div>
-            <h3 className="text-white font-semibold text-center mb-2">
-              Delete contact?
+            <h3 className="text-base font-bold text-slate-900 text-center">
+              Delete Contact?
             </h3>
-            <p className="text-gray-400 text-sm text-center mb-6">
-              This will permanently remove{" "}
-              <span className="text-white font-medium">
-                {contacts.find((c) => c.contact_id === deleteTarget)
-                  ?.display_name ?? "this contact"}
-              </span>{" "}
-              from your trusted contacts.
+            <p className="text-xs text-slate-500 text-center mt-1 leading-relaxed">
+              This will remove{" "}
+              <strong>
+                {contacts.find((c) => c.contact_id === deleteTarget)?.display_name || "this contact"}
+              </strong>{" "}
+              from your trusted directory.
             </p>
-            <div className="flex gap-3">
+            <div className="flex gap-3 mt-6">
               <button
-                id="cancel-delete"
                 onClick={() => setDeleteTarget(null)}
                 disabled={deleting}
-                className="flex-1 py-2.5 rounded-xl border border-gray-700 text-gray-300 hover:text-white hover:border-gray-600 transition-all duration-200 text-sm font-medium cursor-pointer"
+                className="flex-1 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
               >
                 Cancel
               </button>
               <button
-                id="confirm-delete"
                 onClick={() => handleDelete(deleteTarget)}
                 disabled={deleting}
-                className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-medium transition-all duration-200 disabled:opacity-50 cursor-pointer"
+                className="flex-1 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition-colors disabled:opacity-50"
               >
                 {deleting ? "Deleting…" : "Delete"}
               </button>
@@ -355,10 +231,6 @@ export default function ContactsPage() {
     </div>
   );
 }
-
-/* ============================================================
-   ContactCard
-   ============================================================ */
 
 function ContactCard({
   contact,
@@ -377,125 +249,96 @@ function ContactCard({
     .toUpperCase();
 
   return (
-    <div className="group bg-gray-800/30 backdrop-blur-sm border border-gray-700/40 rounded-2xl p-5 hover:border-gray-600/50 transition-all duration-300">
-      <div className="flex items-start gap-4">
-        {/* Avatar */}
-        <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-500/20 to-indigo-500/20 border border-blue-500/20 flex items-center justify-center shrink-0">
-          <span className="text-blue-300 font-bold text-sm">{initials}</span>
-        </div>
-
-        {/* Info */}
-        <div className="flex-1 min-w-0">
-          <div className="flex items-baseline gap-2 mb-1">
-            <h3 className="font-semibold text-white text-base truncate">
-              {contact.display_name}
-            </h3>
-            <span className="text-xs text-gray-500 shrink-0">
-              {contact.relationship}
-            </span>
+    <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:border-slate-300 transition-all flex flex-col justify-between">
+      <div>
+        <div className="flex items-start justify-between gap-3 mb-3">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold text-sm flex items-center justify-center shadow-sm">
+              {initials}
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                {contact.display_name}
+              </h3>
+              <span className="text-xs font-medium text-blue-600 bg-blue-50 px-2 py-0.5 rounded border border-blue-100">
+                {contact.relationship}
+              </span>
+            </div>
           </div>
 
-          {/* Numbers */}
-          <div className="flex flex-wrap gap-1.5 mb-2.5">
+          <div className="flex items-center gap-1">
+            <button
+              onClick={onEdit}
+              className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-slate-100 rounded-lg transition-colors"
+              title="Edit contact"
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+              </svg>
+            </button>
+            <button
+              onClick={onDelete}
+              className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-slate-100 rounded-lg transition-colors"
+              title="Delete contact"
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        {/* Numbers list */}
+        <div className="space-y-1 mb-3">
+          <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">
+            Verified Numbers
+          </span>
+          <div className="flex flex-wrap gap-1.5">
             {contact.verified_numbers.map((num) => (
               <span
                 key={num}
-                className="inline-flex items-center gap-1 text-xs bg-gray-700/40 text-gray-300 px-2.5 py-1 rounded-lg font-mono"
+                className="inline-flex items-center gap-1 text-xs font-mono font-medium bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-lg text-slate-800"
               >
-                <svg
-                  className="w-3 h-3 text-gray-500"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  strokeWidth="2"
-                  stroke="currentColor"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 0 0 2.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106c-.44-.11-.902.055-1.173.417l-.97 1.293c-.282.376-.769.542-1.21.38a12.035 12.035 0 0 1-7.143-7.143c-.162-.441.004-.928.38-1.21l1.293-.97c.363-.271.527-.734.417-1.173L6.963 3.102a1.125 1.125 0 0 0-1.091-.852H4.5A2.25 2.25 0 0 0 2.25 6.75Z"
-                  />
+                <svg className="w-3 h-3 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
                 </svg>
                 {num}
               </span>
             ))}
           </div>
-
-          {/* Channels */}
-          <div className="flex flex-wrap gap-1.5">
-            {contact.preferred_channels.map((ch) => (
-              <span
-                key={ch}
-                className="text-xs text-indigo-400 bg-indigo-500/10 border border-indigo-500/15 px-2.5 py-0.5 rounded-full"
-              >
-                {channelLabel(ch)}
-              </span>
-            ))}
-          </div>
-
-          {/* Notes */}
-          {contact.notes && (
-            <p className="text-xs text-gray-500 mt-2 leading-relaxed">
-              {contact.notes}
-            </p>
-          )}
         </div>
 
-        {/* Actions */}
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200 shrink-0">
-          <button
-            id={`edit-contact-${contact.contact_id}`}
-            onClick={onEdit}
-            className="p-2 text-gray-400 hover:text-blue-400 hover:bg-blue-500/10 rounded-xl transition-all duration-200 cursor-pointer"
-            title="Edit contact"
-          >
-            <svg
-              className="w-4 h-4"
-              fill="none"
-              viewBox="0 0 24 24"
-              strokeWidth="1.8"
-              stroke="currentColor"
+        {/* Channels */}
+        <div className="flex flex-wrap gap-1 mb-2">
+          {contact.preferred_channels.map((ch) => (
+            <span
+              key={ch}
+              className="text-[11px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded"
             >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125"
-              />
-            </svg>
-          </button>
-          <button
-            id={`delete-contact-${contact.contact_id}`}
-            onClick={onDelete}
-            className="p-2 text-gray-400 hover:text-red-400 hover:bg-red-500/10 rounded-xl transition-all duration-200 cursor-pointer"
-            title="Delete contact"
-          >
-            <svg
-              className="w-4 h-4"
-              fill="none"
-              viewBox="0 0 24 24"
-              strokeWidth="1.8"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0"
-              />
-            </svg>
-          </button>
+              {channelLabel(ch)}
+            </span>
+          ))}
         </div>
+
+        {contact.notes && (
+          <p className="text-xs text-slate-500 italic mt-2 line-clamp-2">
+            &ldquo;{contact.notes}&rdquo;
+          </p>
+        )}
+      </div>
+
+      <div className="pt-3 border-t border-slate-100 text-[10px] text-slate-400 flex justify-between items-center mt-3">
+        <span>Channel: Verified</span>
+        <span>Out-of-band Ready ✓</span>
       </div>
     </div>
   );
 }
 
-/* ============================================================
-   ContactForm — shared add / edit form
-   ============================================================ */
-
 interface FormFields {
   display_name: string;
   relationship: string;
-  numbers_raw: string; // comma-separated input
+  numbers_raw: string;
   channels: string[];
   notes: string;
 }
@@ -567,112 +410,96 @@ function ContactForm({
 
     setSaving(true);
     try {
-      const payload = {
+      await onSave({
         display_name: fields.display_name.trim(),
         relationship: fields.relationship.trim(),
         verified_numbers: numbers,
         preferred_channels: fields.channels,
         notes: fields.notes.trim() || undefined,
-      };
-      await onSave(payload);
+      });
     } catch (e: unknown) {
-      setFormError(
-        e instanceof Error ? e.message : "Failed to save contact.",
-      );
+      setFormError(e instanceof Error ? e.message : "Failed to save contact.");
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div className="bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-2xl p-6">
-      <h2 className="text-white font-semibold mb-5">
-        {isEdit ? "Edit Contact" : "Add New Contact"}
+    <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-md">
+      <h2 className="text-base font-bold text-slate-900 mb-4">
+        {isEdit ? "Edit Trusted Contact" : "Register Trusted Contact"}
       </h2>
 
       {formError && (
-        <div className="mb-4 text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-2.5">
+        <div className="mb-4 text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3">
           {formError}
         </div>
       )}
 
-      <form id="contact-form" onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {/* Name */}
           <div>
-            <label className="block text-xs font-medium text-gray-400 mb-1.5">
-              Full Name <span className="text-red-400">*</span>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Contact Name <span className="text-red-500">*</span>
             </label>
             <input
-              id="contact-name"
               type="text"
               value={fields.display_name}
-              onChange={(e) =>
-                setFields((p) => ({ ...p, display_name: e.target.value }))
-              }
-              placeholder="Rohan Sharma"
-              className="w-full bg-gray-900/60 border border-gray-700/60 rounded-xl px-4 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500/60 focus:ring-1 focus:ring-blue-500/30 transition-all"
+              onChange={(e) => setFields({ ...fields, display_name: e.target.value })}
+              placeholder="e.g. Alex (Son), Mom, Bank Manager"
+              className="w-full text-xs sm:text-sm rounded-xl border border-slate-300 px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+              required
             />
           </div>
 
-          {/* Relationship */}
           <div>
-            <label className="block text-xs font-medium text-gray-400 mb-1.5">
-              Relationship <span className="text-red-400">*</span>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Relationship <span className="text-red-500">*</span>
             </label>
             <input
-              id="contact-relationship"
               type="text"
               value={fields.relationship}
-              onChange={(e) =>
-                setFields((p) => ({ ...p, relationship: e.target.value }))
-              }
-              placeholder="Brother, Bank Manager…"
-              className="w-full bg-gray-900/60 border border-gray-700/60 rounded-xl px-4 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500/60 focus:ring-1 focus:ring-blue-500/30 transition-all"
+              onChange={(e) => setFields({ ...fields, relationship: e.target.value })}
+              placeholder="e.g. Son, Mother, Financial Advisor"
+              className="w-full text-xs sm:text-sm rounded-xl border border-slate-300 px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+              required
             />
           </div>
         </div>
 
-        {/* Phone numbers */}
         <div>
-          <label className="block text-xs font-medium text-gray-400 mb-1.5">
-            Phone Numbers <span className="text-red-400">*</span>
-            <span className="text-gray-600 font-normal ml-1">
-              (comma-separated; country code optional e.g. +91 98765 43210)
-            </span>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">
+            Verified Phone Numbers (comma-separated) <span className="text-red-500">*</span>
           </label>
           <input
-            id="contact-numbers"
             type="text"
             value={fields.numbers_raw}
-            onChange={(e) =>
-              setFields((p) => ({ ...p, numbers_raw: e.target.value }))
-            }
-            placeholder="+91 98765 43210, 9876543211"
-            className="w-full bg-gray-900/60 border border-gray-700/60 rounded-xl px-4 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500/60 focus:ring-1 focus:ring-blue-500/30 transition-all font-mono"
+            onChange={(e) => setFields({ ...fields, numbers_raw: e.target.value })}
+            placeholder="+1-555-0199, +1-555-0142"
+            className="w-full text-xs sm:text-sm rounded-xl border border-slate-300 px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 font-mono"
+            required
           />
         </div>
 
-        {/* Channels */}
         <div>
-          <label className="block text-xs font-medium text-gray-400 mb-2">
-            Preferred Channels <span className="text-red-400">*</span>
+          <label className="block text-xs font-semibold text-slate-700 mb-2">
+            Permitted Communication Channels
           </label>
           <div className="flex flex-wrap gap-2">
             {AVAILABLE_CHANNELS.map((ch) => {
-              const active = fields.channels.includes(ch);
+              const selected = fields.channels.includes(ch);
               return (
                 <button
                   type="button"
                   key={ch}
-                  id={`channel-${ch}`}
                   onClick={() => toggleChannel(ch)}
-                  className={`text-xs px-3 py-1.5 rounded-lg border transition-all duration-150 cursor-pointer ${
-                    active
-                      ? "bg-blue-500/20 border-blue-500/40 text-blue-300"
-                      : "bg-gray-800/40 border-gray-700/40 text-gray-500 hover:text-gray-300 hover:border-gray-600/50"
+                  className={`text-xs px-3 py-1.5 rounded-xl border font-medium transition-all ${
+                    selected
+                      ? "bg-blue-50 text-blue-700 border-blue-300"
+                      : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
                   }`}
                 >
+                  {selected ? "✓ " : "+ "}
                   {channelLabel(ch)}
                 </button>
               );
@@ -680,42 +507,33 @@ function ContactForm({
           </div>
         </div>
 
-        {/* Notes */}
         <div>
-          <label className="block text-xs font-medium text-gray-400 mb-1.5">
-            Notes{" "}
-            <span className="text-gray-600 font-normal">(optional)</span>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">
+            Safeguard Notes / Security Hints (Optional)
           </label>
           <textarea
-            id="contact-notes"
-            value={fields.notes}
-            onChange={(e) =>
-              setFields((p) => ({ ...p, notes: e.target.value }))
-            }
-            placeholder="Any additional context…"
             rows={2}
-            className="w-full bg-gray-900/60 border border-gray-700/60 rounded-xl px-4 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500/60 focus:ring-1 focus:ring-blue-500/30 transition-all resize-none"
+            value={fields.notes}
+            onChange={(e) => setFields({ ...fields, notes: e.target.value })}
+            placeholder="e.g. Always verifies via family safeword before transferring funds."
+            className="w-full text-xs sm:text-sm rounded-xl border border-slate-300 p-3 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
           />
         </div>
 
-        {/* Actions */}
-        <div className="flex gap-3 pt-1">
+        <div className="flex items-center justify-end gap-3 pt-2">
           <button
             type="button"
-            id="cancel-contact-form"
             onClick={onCancel}
-            disabled={saving}
-            className="px-5 py-2.5 rounded-xl border border-gray-700 text-gray-300 hover:text-white hover:border-gray-600 transition-all duration-200 text-sm font-medium cursor-pointer disabled:opacity-50"
+            className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100"
           >
             Cancel
           </button>
           <button
             type="submit"
-            id="save-contact-button"
             disabled={saving}
-            className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium transition-all duration-200 shadow-lg shadow-blue-500/20 disabled:opacity-50 cursor-pointer"
+            className="px-5 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm disabled:opacity-50"
           >
-            {saving ? "Saving…" : isEdit ? "Save Changes" : "Add Contact"}
+            {saving ? "Saving…" : isEdit ? "Save Changes" : "Register Contact"}
           </button>
         </div>
       </form>

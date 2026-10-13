@@ -1,19 +1,26 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { Navbar } from "../components/Navbar";
+import { RiskBadge } from "../components/RiskBadge";
+import { useAssessments } from "../api/assessments";
 import { apiClient } from "../api/client";
-import type { UserResponse, HealthStatus } from "../types";
+import type { UserResponse, HealthStatus, ContactResponse } from "../types";
 
 export default function DashboardPage() {
   const [user, setUser] = useState<UserResponse | null>(null);
   const [health, setHealth] = useState<HealthStatus | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [contacts, setContacts] = useState<ContactResponse[]>([]);
+  const [initialLoading, setInitialLoading] = useState(true);
   const navigate = useNavigate();
+
+  const { data: assessments = [], isLoading: assessmentsLoading } = useAssessments(50, 0);
 
   useEffect(() => {
     Promise.all([
       apiClient.getMe().catch(() => null),
       apiClient.getHealth().catch(() => null),
-    ]).then(([userData, healthData]) => {
+      apiClient.listContacts().catch(() => []),
+    ]).then(([userData, healthData, contactList]) => {
       if (!userData) {
         apiClient.clearToken();
         navigate("/login", { replace: true });
@@ -21,257 +28,362 @@ export default function DashboardPage() {
       }
       setUser(userData);
       setHealth(healthData);
-      setLoading(false);
+      setContacts(contactList);
+      setInitialLoading(false);
     });
   }, [navigate]);
 
-  const handleLogout = () => {
-    apiClient.clearToken();
-    navigate("/login", { replace: true });
-  };
-
-  if (loading) {
+  if (initialLoading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-950 via-gray-900 to-slate-950 flex items-center justify-center">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-10 h-10 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
-          <p className="text-gray-500 text-sm">Loading dashboard…</p>
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-9 h-9 border-3 border-blue-600 border-t-transparent rounded-full animate-spin" />
+          <p className="text-slate-500 text-sm font-medium">Loading TrustLine Dashboard…</p>
         </div>
       </div>
     );
   }
 
+  // Calculate statistics
+  const totalAssessments = assessments.length;
+  const criticalCount = assessments.filter(
+    (a) => a.risk_level === "Critical" || a.risk_level === "High"
+  ).length;
+  const lowRiskCount = assessments.filter((a) => a.risk_level === "Low").length;
+  const medRiskCount = assessments.filter((a) => a.risk_level === "Medium").length;
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-gray-900 to-slate-950">
-      {/* ---- Header ---- */}
-      <header className="border-b border-gray-800/50 bg-gray-950/60 backdrop-blur-xl sticky top-0 z-50">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-400 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/20">
-              <svg
-                className="w-5 h-5 text-white"
-                fill="none"
-                viewBox="0 0 24 24"
-                strokeWidth="1.8"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z"
-                />
-              </svg>
-            </div>
-            <h1 className="text-xl font-bold text-white tracking-tight">
-              Trust
-              <span className="bg-gradient-to-r from-blue-400 to-indigo-400 bg-clip-text text-transparent">
-                Line
-              </span>
-            </h1>
-          </div>
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+      <Navbar />
 
-          <div className="flex items-center gap-5">
-            <div className="text-right hidden sm:block">
-              <p className="text-sm font-medium text-gray-200">
-                {user?.display_name}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+        {/* Welcome Hero Banner */}
+        <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-lg shadow-blue-900/10 relative overflow-hidden">
+          <div className="absolute right-0 top-0 bottom-0 w-1/3 bg-gradient-to-l from-blue-500/10 to-transparent pointer-events-none" />
+          <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div>
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-blue-200 text-xs font-semibold backdrop-blur-sm mb-3">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                TrustLine Real-Time Heuristic Defense
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                Welcome back, {user?.display_name?.split(" ")[0] || "User"}
+              </h1>
+              <p className="text-blue-100/80 text-sm mt-1 max-w-xl leading-relaxed">
+                Analyze suspected voice clone calls, evaluate imposter manipulation patterns, and safeguard family & enterprise assets.
               </p>
-              <p className="text-xs text-gray-500">{user?.email}</p>
             </div>
-            <div className="w-px h-8 bg-gray-800 hidden sm:block" />
-            <button
-              id="logout-button"
-              onClick={handleLogout}
-              className="flex items-center gap-2 text-sm text-gray-400 hover:text-red-400 px-3 py-2 rounded-xl hover:bg-red-500/10 transition-all duration-200 cursor-pointer"
-            >
-              <svg
-                className="w-4 h-4"
-                fill="none"
-                viewBox="0 0 24 24"
-                strokeWidth="1.8"
-                stroke="currentColor"
+
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                to="/assessments/new"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-semibold text-sm bg-blue-500 hover:bg-blue-400 text-white shadow-md shadow-blue-500/25 transition-all hover:scale-[1.02]"
               >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m3 0 3-3m0 0-3-3m3 3H9"
-                />
-              </svg>
-              <span className="hidden sm:inline">Logout</span>
-            </button>
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
+                </svg>
+                New Assessment
+              </Link>
+              <Link
+                to="/contacts"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-semibold text-sm bg-white/10 hover:bg-white/20 text-white border border-white/20 backdrop-blur-sm transition-all"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                </svg>
+                Manage Contacts ({contacts.length})
+              </Link>
+            </div>
           </div>
         </div>
-      </header>
 
-      {/* ---- Main ---- */}
-      <main className="max-w-6xl mx-auto px-6 py-8">
-        {/* Welcome */}
-        <div className="mb-8">
-          <h2 className="text-2xl font-bold text-white mb-1.5">
-            Welcome back, {user?.display_name?.split(" ")[0]} 👋
-          </h2>
-          <p className="text-gray-400 text-sm leading-relaxed">
-            Your TrustLine dashboard — assess voice interactions and manage
-            trusted contacts.
-          </p>
+        {/* Stats Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
+            <div>
+              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block">
+                Total Assessments
+              </span>
+              <span className="text-2xl font-extrabold text-slate-900 mt-1 block font-mono">
+                {totalAssessments}
+              </span>
+              <span className="text-[11px] text-slate-500 mt-0.5 block">
+                Logged in your account
+              </span>
+            </div>
+            <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+            </div>
+          </div>
+
+          <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
+            <div>
+              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block">
+                High / Critical Calls
+              </span>
+              <span className="text-2xl font-extrabold text-red-600 mt-1 block font-mono">
+                {criticalCount}
+              </span>
+              <span className="text-[11px] text-slate-500 mt-0.5 block">
+                Flagged for caution
+              </span>
+            </div>
+            <div className="w-11 h-11 rounded-xl bg-red-50 text-red-600 flex items-center justify-center">
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+              </svg>
+            </div>
+          </div>
+
+          <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
+            <div>
+              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block">
+                Trusted Contacts
+              </span>
+              <span className="text-2xl font-extrabold text-slate-900 mt-1 block font-mono">
+                {contacts.length}
+              </span>
+              <span className="text-[11px] text-emerald-600 font-medium mt-0.5 block">
+                Verified channels
+              </span>
+            </div>
+            <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+              </svg>
+            </div>
+          </div>
+
+          <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
+            <div>
+              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block">
+                Engine Status
+              </span>
+              <span className="text-base font-bold text-slate-900 mt-1 block flex items-center gap-1.5">
+                <span className={`w-2.5 h-2.5 rounded-full ${health?.status === "ok" ? "bg-emerald-500" : "bg-amber-500"}`} />
+                {health?.status === "ok" ? "Operational" : "Degraded"}
+              </span>
+              <span className="text-[11px] text-slate-500 mt-0.5 block">
+                DB: {health?.database || "connected"}
+              </span>
+            </div>
+            <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01" />
+              </svg>
+            </div>
+          </div>
         </div>
 
-        {/* Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {/* System Status */}
-          <div className="bg-gray-800/30 backdrop-blur-sm border border-gray-700/40 rounded-2xl p-6 hover:border-gray-600/50 transition-all duration-300">
-            <div className="flex items-center gap-2 mb-5">
-              <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <h3 className="text-sm font-semibold text-gray-300 uppercase tracking-wider">
-                System Status
+        {/* Risk Distribution Breakdown */}
+        {totalAssessments > 0 && (
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-800">
+                Risk Classification Breakdown
               </h3>
+              <span className="text-xs text-slate-500 font-mono">
+                {totalAssessments} Total Analyses
+              </span>
             </div>
-            <div className="space-y-3.5">
-              <StatusRow
-                label="Service"
-                value={health?.status || "unknown"}
-                ok={health?.status === "ok"}
-              />
-              <div className="h-px bg-gray-700/30" />
-              <StatusRow
-                label="Database"
-                value={health?.database || "unknown"}
-                ok={health?.database === "connected"}
-              />
-              <div className="h-px bg-gray-700/30" />
-              <div className="flex items-center justify-between">
-                <span className="text-gray-500 text-sm">Version</span>
-                <span className="text-gray-300 text-sm font-mono">0.1.0</span>
+
+            {/* Stacked bar */}
+            <div className="h-3.5 w-full bg-slate-100 rounded-full overflow-hidden flex">
+              {lowRiskCount > 0 && (
+                <div
+                  style={{ width: `${(lowRiskCount / totalAssessments) * 100}%` }}
+                  className="bg-emerald-500 h-full transition-all"
+                  title={`Low: ${lowRiskCount}`}
+                />
+              )}
+              {medRiskCount > 0 && (
+                <div
+                  style={{ width: `${(medRiskCount / totalAssessments) * 100}%` }}
+                  className="bg-amber-500 h-full transition-all"
+                  title={`Medium: ${medRiskCount}`}
+                />
+              )}
+              {criticalCount > 0 && (
+                <div
+                  style={{ width: `${(criticalCount / totalAssessments) * 100}%` }}
+                  className="bg-red-500 h-full transition-all"
+                  title={`High/Critical: ${criticalCount}`}
+                />
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-4 text-xs pt-1">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                <span className="text-slate-600">Low Risk:</span>
+                <strong className="text-slate-900">{lowRiskCount}</strong>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+                <span className="text-slate-600">Medium Risk:</span>
+                <strong className="text-slate-900">{medRiskCount}</strong>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-red-500"></span>
+                <span className="text-slate-600">High / Critical:</span>
+                <strong className="text-slate-900">{criticalCount}</strong>
               </div>
             </div>
           </div>
+        )}
 
-          {/* Quick Actions */}
-          <div className="bg-gray-800/30 backdrop-blur-sm border border-gray-700/40 rounded-2xl p-6 hover:border-gray-600/50 transition-all duration-300">
-            <h3 className="text-sm font-semibold text-gray-300 uppercase tracking-wider mb-5">
-              Quick Actions
-            </h3>
-            <div className="space-y-3">
-              <ActionButton
-                label="New Assessment"
-                description="Analyze a voice interaction"
-                icon={
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 3v11.25A2.25 2.25 0 0 0 6 16.5h2.25M3.75 3h-1.5m1.5 0h16.5m0 0h1.5m-1.5 0v11.25A2.25 2.25 0 0 1 18 16.5h-2.25m-7.5 0h7.5m-7.5 0-1 3m8.5-3 1 3m0 0 .5 1.5m-.5-1.5h-9.5m0 0-.5 1.5m.75-9 3-3 2.148 2.148A12.061 12.061 0 0 1 16.5 7.605" />
-                  </svg>
-                }
-                disabled
-              />
-              <ActionButton
-                label="Manage Contacts"
-                description="Add trusted contacts"
-                icon={
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" />
-                  </svg>
-                }
-                onClick={() => navigate("/contacts")}
-              />
+        {/* Recent Assessments Section */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                Recent Interaction Assessments
+              </h2>
+              <p className="text-xs text-slate-500">
+                Fraud risk scores and verification logs
+              </p>
             </div>
+            <Link
+              to="/assessments/new"
+              className="text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline flex items-center gap-1"
+            >
+              <span>+ New Assessment</span>
+            </Link>
           </div>
 
-          {/* Getting Started */}
-          <div className="bg-gradient-to-br from-blue-500/8 to-indigo-500/8 backdrop-blur-sm border border-blue-500/15 rounded-2xl p-6 hover:border-blue-500/25 transition-all duration-300">
-            <h3 className="text-sm font-semibold text-blue-300 uppercase tracking-wider mb-4">
-              Getting Started
-            </h3>
-            <p className="text-gray-300 text-sm leading-relaxed mb-3">
-              TrustLine helps you evaluate suspicious voice interactions by
-              analyzing caller identity, request content, and behavioral signals.
-            </p>
-            <div className="space-y-2 mt-4">
-              <StepItem number={1} text="Add your trusted contacts" />
-              <StepItem number={2} text="Submit a suspicious interaction" />
-              <StepItem number={3} text="Review the risk assessment" />
-              <StepItem number={4} text="Verify independently if needed" />
+          {assessmentsLoading ? (
+            <div className="py-12 flex justify-center items-center">
+              <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
             </div>
-            <p className="text-gray-600 text-xs mt-4 pt-3 border-t border-gray-700/30">
-              Assessment features are coming in the next phases.
-            </p>
+          ) : assessments.length === 0 ? (
+            /* Empty state */
+            <div className="py-12 px-6 text-center max-w-lg mx-auto">
+              <div className="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 mx-auto flex items-center justify-center mb-4">
+                <svg className="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                </svg>
+              </div>
+              <h3 className="text-base font-bold text-slate-900">No Assessments Yet</h3>
+              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                When you receive a suspicious call claiming to be family, a colleague, or an institution, submit the transcript or recording here to evaluate fraud heuristics.
+              </p>
+              <div className="mt-5">
+                <Link
+                  to="/assessments/new"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm shadow-blue-600/20"
+                >
+                  Run Your First Assessment
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100 overflow-x-auto">
+              {assessments.map((item) => (
+                <div
+                  key={item.assessment_id}
+                  className="p-4 sm:p-5 hover:bg-slate-50 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
+                  <div className="flex items-start gap-4">
+                    <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-600 shrink-0 mt-0.5">
+                      <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+                      </svg>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center gap-2.5">
+                        <h4 className="text-sm font-bold text-slate-900">
+                          {item.claimed_identity || "Unidentified Caller"}
+                        </h4>
+                        <RiskBadge level={item.risk_level} score={item.risk_score} size="sm" />
+                        {item.mandatory_warning && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-800 border border-red-200">
+                            OTP/PIN ALERT
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 mt-1">
+                        <span className="font-mono">
+                          {item.reported_caller_number || "Unknown number"}
+                        </span>
+                        <span>&bull;</span>
+                        <span className="capitalize">{item.channel.replace(/_/g, " ")}</span>
+                        <span>&bull;</span>
+                        <span>
+                          {new Date(item.created_at).toLocaleDateString(undefined, {
+                            month: "short",
+                            day: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 self-end sm:self-center">
+                    <Link
+                      to={`/assessments/${item.assessment_id}`}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 hover:text-slate-900 transition-colors"
+                    >
+                      View Report
+                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                      </svg>
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* 4-Step Out-of-Band Protection Guide */}
+        <div className="bg-gradient-to-br from-slate-900 to-indigo-950 rounded-2xl p-6 text-white space-y-4">
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-blue-400"></span>
+            <h3 className="text-sm font-bold tracking-wide uppercase text-blue-200">
+              Protocol: Voice-Cloning Response Guide
+            </h3>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 pt-1">
+            <div className="bg-white/5 border border-white/10 rounded-xl p-3.5 backdrop-blur-sm">
+              <span className="w-6 h-6 rounded-full bg-blue-500/20 text-blue-400 text-xs font-bold flex items-center justify-center mb-2">1</span>
+              <strong className="text-xs font-semibold text-white block">Beware Urgency</strong>
+              <p className="text-[11px] text-slate-300 mt-1 leading-snug">
+                Voice cloners invoke immediate catastrophe (bail, hospital, locked account) to provoke emotional reaction.
+              </p>
+            </div>
+
+            <div className="bg-white/5 border border-white/10 rounded-xl p-3.5 backdrop-blur-sm">
+              <span className="w-6 h-6 rounded-full bg-blue-500/20 text-blue-400 text-xs font-bold flex items-center justify-center mb-2">2</span>
+              <strong className="text-xs font-semibold text-white block">Disconnect Call</strong>
+              <p className="text-[11px] text-slate-300 mt-1 leading-snug">
+                Politely say &quot;I will call you back right away&quot; and hang up. Never stay on an unverified line.
+              </p>
+            </div>
+
+            <div className="bg-white/5 border border-white/10 rounded-xl p-3.5 backdrop-blur-sm">
+              <span className="w-6 h-6 rounded-full bg-blue-500/20 text-blue-400 text-xs font-bold flex items-center justify-center mb-2">3</span>
+              <strong className="text-xs font-semibold text-white block">Saved Number Callback</strong>
+              <p className="text-[11px] text-slate-300 mt-1 leading-snug">
+                Call the number previously saved in your Trusted Contacts, bypassing spoofed incoming Caller ID.
+              </p>
+            </div>
+
+            <div className="bg-white/5 border border-white/10 rounded-xl p-3.5 backdrop-blur-sm">
+              <span className="w-6 h-6 rounded-full bg-blue-500/20 text-blue-400 text-xs font-bold flex items-center justify-center mb-2">4</span>
+              <strong className="text-xs font-semibold text-white block">Challenge Phrase</strong>
+              <p className="text-[11px] text-slate-300 mt-1 leading-snug">
+                Use a family code word or verify an unshared memory that cannot be harvested online.
+              </p>
+            </div>
           </div>
         </div>
       </main>
-    </div>
-  );
-}
-
-/* ---- Helper components ---- */
-
-function StatusRow({
-  label,
-  value,
-  ok,
-}: {
-  label: string;
-  value: string;
-  ok: boolean;
-}) {
-  return (
-    <div className="flex items-center justify-between">
-      <span className="text-gray-500 text-sm">{label}</span>
-      <span className="flex items-center gap-2">
-        <span
-          className={`w-2 h-2 rounded-full ${
-            ok ? "bg-emerald-400 animate-pulse" : "bg-amber-400"
-          }`}
-        />
-        <span
-          className={`text-sm font-medium capitalize ${
-            ok ? "text-emerald-400" : "text-amber-400"
-          }`}
-        >
-          {value}
-        </span>
-      </span>
-    </div>
-  );
-}
-
-function ActionButton({
-  label,
-  description,
-  icon,
-  disabled = false,
-  onClick,
-}: {
-  label: string;
-  description: string;
-  icon: React.ReactNode;
-  disabled?: boolean;
-  onClick?: () => void;
-}) {
-  return (
-    <button
-      disabled={disabled}
-      onClick={onClick}
-      className={`w-full text-left p-3.5 rounded-xl border transition-all duration-200 ${
-        disabled
-          ? "border-gray-700/20 bg-gray-800/20 opacity-40 cursor-not-allowed"
-          : "border-gray-700/40 bg-gray-800/30 hover:bg-gray-700/30 hover:border-gray-600/50 cursor-pointer"
-      }`}
-    >
-      <div className="flex items-center gap-3">
-        <div className="text-gray-500">{icon}</div>
-        <div>
-          <p className="text-sm font-medium text-gray-200">{label}</p>
-          <p className="text-xs text-gray-600">{description}</p>
-        </div>
-      </div>
-    </button>
-  );
-}
-
-function StepItem({ number, text }: { number: number; text: string }) {
-  return (
-    <div className="flex items-center gap-3">
-      <div className="w-6 h-6 rounded-full bg-blue-500/15 border border-blue-500/20 flex items-center justify-center shrink-0">
-        <span className="text-xs font-bold text-blue-400">{number}</span>
-      </div>
-      <span className="text-sm text-gray-400">{text}</span>
     </div>
   );
 }

@@ -1,5 +1,7 @@
 /* TrustLine frontend type definitions — mirrors backend schemas. */
 
+/* ── Auth ─────────────────────────────────────────────────── */
+
 export interface UserResponse {
   user_id: string;
   email: string;
@@ -18,7 +20,7 @@ export interface HealthStatus {
   database: string;
 }
 
-/* ---- Contact types (Phase 2) ---- */
+/* ── Contact types (Phase 2) ──────────────────────────────── */
 
 export interface ContactResponse {
   contact_id: string;
@@ -49,3 +51,99 @@ export interface ContactUpdate {
   preferred_channels?: string[];
   notes?: string;
 }
+
+/* ── Assessment types (Phase 6) ───────────────────────────── */
+
+/** Channel options matching backend enum */
+export type Channel =
+  | "cellular_call"
+  | "whatsapp"
+  | "sms"
+  | "telegram"
+  | "video_call"
+  | "email"
+  | "unknown";
+
+/** Risk levels from PRD scoring thresholds */
+export type RiskLevel = "Low" | "Medium" | "High" | "Critical";
+
+/** A single scored reason from the risk engine */
+export interface RiskReason {
+  code: string;      // e.g. "REL_UNKNOWN_NUMBER_CLAIMS_CONTACT"
+  points: number;    // contribution to score
+  text: string;      // human-readable explanation
+}
+
+/** Uncertainty and transcript confidence data */
+export interface UncertaintyInfo {
+  transcript_confidence: number | null;  // 0.0-1.0 or null if not run
+  extraction_confidence: number | null;  // 0.0-1.0 or null if not run
+}
+
+/** Full assessment result returned from backend */
+export interface AssessmentResponse {
+  assessment_id: string;
+  user_id: string;
+  reported_caller_number: string;
+  claimed_identity: string;
+  channel: Channel;
+  call_timestamp: string | null;
+  metadata_source: string;          // "user_entered" for MVP
+  risk_score: number;               // 0–100 (never called "fraud probability")
+  risk_level: RiskLevel;
+  mandatory_warning: boolean;       // true if OTP/PIN/password requested
+  reasons: RiskReason[];
+  missing_data: string[];           // e.g. ["spoof_analysis_not_run"]
+  uncertainty: UncertaintyInfo | null;
+  recommended_action: string;
+  limitations: string;              // standing limitation notice text
+  transcript: string | null;        // only if consent_to_store_transcript=true
+  created_at: string;
+}
+
+/** List item for dashboard/history views */
+export interface AssessmentListItem {
+  assessment_id: string;
+  reported_caller_number: string;
+  claimed_identity: string;
+  channel: Channel;
+  risk_score: number;
+  risk_level: RiskLevel;
+  mandatory_warning: boolean;
+  created_at: string;
+}
+
+/** Request body for creating an assessment (transcript mode) */
+export interface AssessmentCreateRequest {
+  transcript: string;
+  reported_caller_number: string;
+  claimed_identity: string;
+  channel: Channel;
+  call_timestamp?: string;           // ISO 8601, optional
+  consent_to_store_transcript: boolean;
+  metadata_source?: string;          // defaults to "user_entered"
+}
+
+/* ── Verification types (Phase 7) ─────────────────────────── */
+
+export type VerificationOutcome = "succeeded" | "failed" | "not_attempted";
+
+export interface VerificationCreate {
+  method: string;                    // e.g. "callback_on_saved_number"
+  outcome: VerificationOutcome;
+}
+
+export interface VerificationEvent {
+  verification_id: string;
+  assessment_id: string;
+  user_id: string;
+  method: string;
+  outcome: VerificationOutcome;
+  verified_at: string;
+}
+
+/** Reassessment result returned after recording a verification */
+export interface ReassessmentResponse extends AssessmentResponse {
+  verification_event: VerificationEvent;
+}
+

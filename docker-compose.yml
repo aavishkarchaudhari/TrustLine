@@ -20,6 +20,8 @@ services:
     environment:
       MONGODB_URI: mongodb://mongodb:27017/trustline
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    volumes:
+      - ./backend:/app
     depends_on:
       - mongodb
 
@@ -30,5 +32,10 @@ services:
     restart: unless-stopped
     ports:
       - "5173:5173"
+    environment:
+      - BACKEND_URL=http://backend:8000
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
     depends_on:
       - backend

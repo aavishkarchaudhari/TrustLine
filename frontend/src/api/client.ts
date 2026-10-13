@@ -38,13 +38,14 @@ class ApiClient {
 
   /* ---- Generic request helper ---- */
 
-  private async request<T>(
+  async request<T>(
     path: string,
     options: RequestInit = {},
   ): Promise<T> {
     const token = this.getToken();
+    const isFormData = options.body instanceof FormData;
     const headers: Record<string, string> = {
-      "Content-Type": "application/json",
+      ...(isFormData ? {} : { "Content-Type": "application/json" }),
       ...((options.headers as Record<string, string>) || {}),
     };
     if (token) {
@@ -135,6 +136,36 @@ class ApiClient {
 
   async deleteContact(contactId: string): Promise<void> {
     return this.request<void>(`/contacts/${contactId}`, {
+      method: "DELETE",
+    });
+  }
+
+  /* ---- Assessments (Phase 6) ---- */
+
+  async listAssessments(limit = 50, skip = 0): Promise<import("../types").AssessmentListItem[]> {
+    return this.request<import("../types").AssessmentListItem[]>(`/assessments?limit=${limit}&skip=${skip}`);
+  }
+
+  async getAssessment(assessmentId: string): Promise<import("../types").AssessmentResponse> {
+    return this.request<import("../types").AssessmentResponse>(`/assessments/${assessmentId}`);
+  }
+
+  async createAssessment(payload: import("../types").AssessmentCreateRequest): Promise<import("../types").AssessmentResponse> {
+    return this.request<import("../types").AssessmentResponse>("/assessments", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async createAssessmentAudio(formData: FormData): Promise<import("../types").AssessmentResponse> {
+    return this.request<import("../types").AssessmentResponse>("/assessments/audio", {
+      method: "POST",
+      body: formData,
+    });
+  }
+
+  async deleteAssessment(assessmentId: string): Promise<void> {
+    return this.request<void>(`/assessments/${assessmentId}`, {
       method: "DELETE",
     });
   }
