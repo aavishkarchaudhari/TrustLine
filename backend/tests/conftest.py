@@ -17,14 +17,66 @@ class MockUsersCollection:
 
     async def find_one(self, query):
         for doc in self.docs:
-            match = True
-            for k, v in query.items():
-                if doc.get(k) != v:
-                    match = False
-                    break
-            if match:
+            if all(doc.get(k) == v for k, v in query.items()):
                 return dict(doc)
         return None
+
+    async def create_index(self, key, unique=False):
+        return None
+
+
+class MockContactsCollection:
+    """In-memory collection mock for contacts repository operations."""
+
+    def __init__(self):
+        self.docs = []
+
+    async def insert_one(self, doc):
+        self.docs.append(dict(doc))
+        return None
+
+    async def find_one(self, query):
+        for doc in self.docs:
+            if all(doc.get(k) == v for k, v in query.items()):
+                return dict(doc)
+        return None
+
+    def find(self, query):
+        filtered = [
+            dict(d) for d in self.docs if all(d.get(k) == v for k, v in query.items())
+        ]
+
+        class MockCursor:
+            def __init__(self, items):
+                self.items = items
+
+            def sort(self, key, direction=1):
+                self.items.sort(key=lambda x: str(x.get(key, "")))
+                return self
+
+            async def to_list(self, length=1000):
+                return self.items[:length]
+
+        return MockCursor(filtered)
+
+    async def find_one_and_update(self, query, update, return_document=True):
+        for doc in self.docs:
+            if all(doc.get(k) == v for k, v in query.items()):
+                if "$set" in update:
+                    doc.update(update["$set"])
+                return dict(doc)
+        return None
+
+    async def delete_one(self, query):
+        class DeleteResult:
+            def __init__(self, count):
+                self.deleted_count = count
+
+        for i, doc in enumerate(self.docs):
+            if all(doc.get(k) == v for k, v in query.items()):
+                self.docs.pop(i)
+                return DeleteResult(1)
+        return DeleteResult(0)
 
     async def create_index(self, key, unique=False):
         return None
@@ -35,14 +87,18 @@ class MockDatabase:
 
     def __init__(self):
         self.users = MockUsersCollection()
+        self.contacts = MockContactsCollection()
 
 
 @pytest.fixture
 def mock_db():
     """Provide an in-memory MongoDB mock database."""
     db = MockDatabase()
-    with patch("app.db.repositories.users.get_database", return_value=db), \
-         patch("app.db.mongo.get_database", return_value=db):
+    with (
+        patch("app.db.repositories.users.get_database", return_value=db),
+        patch("app.db.repositories.contacts.get_database", return_value=db),
+        patch("app.db.mongo.get_database", return_value=db),
+    ):
         yield db
 
 

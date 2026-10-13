@@ -5,7 +5,14 @@
  * localStorage and automatically attached as a Bearer header.
  */
 
-import type { UserResponse, TokenResponse, HealthStatus } from "../types";
+import type {
+  UserResponse,
+  TokenResponse,
+  HealthStatus,
+  ContactResponse,
+  ContactCreate,
+  ContactUpdate,
+} from "../types";
 
 const API_BASE = "/api";
 const TOKEN_KEY = "trustline_token";
@@ -61,6 +68,11 @@ class ApiClient {
       throw new Error(body.detail || `HTTP ${response.status}`);
     }
 
+    // 204 No Content — return undefined cast to T
+    if (response.status === 204) {
+      return undefined as unknown as T;
+    }
+
     return response.json();
   }
 
@@ -92,6 +104,39 @@ class ApiClient {
 
   async getHealth(): Promise<HealthStatus> {
     return this.request<HealthStatus>("/health");
+  }
+
+  /* ---- Contacts (Phase 2) ---- */
+
+  async listContacts(): Promise<ContactResponse[]> {
+    return this.request<ContactResponse[]>("/contacts");
+  }
+
+  async getContact(contactId: string): Promise<ContactResponse> {
+    return this.request<ContactResponse>(`/contacts/${contactId}`);
+  }
+
+  async createContact(payload: ContactCreate): Promise<ContactResponse> {
+    return this.request<ContactResponse>("/contacts", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async updateContact(
+    contactId: string,
+    payload: ContactUpdate,
+  ): Promise<ContactResponse> {
+    return this.request<ContactResponse>(`/contacts/${contactId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async deleteContact(contactId: string): Promise<void> {
+    return this.request<void>(`/contacts/${contactId}`, {
+      method: "DELETE",
+    });
   }
 }
 

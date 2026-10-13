@@ -7,9 +7,14 @@ motor==3.6.0
 pyyaml==6.0.2
 python-dotenv==1.0.1
 
-# Auth (Phase 1, installed now to avoid later conflicts)
+# Auth (Phase 1)
 pyjwt==2.9.0
 passlib[bcrypt]==1.7.4
+bcrypt==4.2.0
+
+# Trust Graph (Phase 2)
+phonenumbers==8.13.47
+networkx==3.3
 
 # Dev / Test
 pytest==8.3.3

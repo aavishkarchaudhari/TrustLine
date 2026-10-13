@@ -8,9 +8,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes_auth import router as auth_router
+from app.api.routes_contacts import router as contacts_router
 from app.api.routes_health import router as health_router
 from app.config import get_settings
 from app.db.mongo import close_mongo_connection, connect_to_mongo
+from app.db.repositories import contacts as contacts_repo
 from app.db.repositories import users as user_repo
 
 logging.basicConfig(
@@ -29,9 +31,10 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         logger.info("Connected to MongoDB")
         try:
             await user_repo.ensure_indexes()
-            logger.info("User indexes ensured")
+            await contacts_repo.ensure_indexes()
+            logger.info("Database indexes ensured")
         except Exception as idx_exc:
-            logger.warning("Could not ensure user indexes: %s", idx_exc)
+            logger.warning("Could not ensure database indexes: %s", idx_exc)
     except Exception as exc:
         # The app still starts; health endpoint will report DB unavailable.
         logger.warning("Could not connect to MongoDB: %s", exc)
@@ -63,5 +66,6 @@ def create_app() -> FastAPI:
     # --- Routers --------------------------------------------------------
     app.include_router(health_router, prefix="/api")
     app.include_router(auth_router, prefix="/api")
+    app.include_router(contacts_router, prefix="/api")
 
     return app
