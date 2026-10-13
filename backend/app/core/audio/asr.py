@@ -1,12 +1,16 @@
-"""Speech recognition (ASR) interfaces and test adapters.
+"""Speech recognition (ASR) interfaces, test adapters, and OpenAI Whisper provider.
 
-Architecture 4.3 & Phase 5: Defines framework-free ASRProvider protocol
-and FakeASR adapter to keep testing decoupled from heavy ML models.
+Architecture 4.3: Defines framework-free ASRProvider protocol, FakeASR adapter,
+and OpenAIWhisperASR for production speech-to-text transcription.
 Belongs to core/ — framework-free.
 """
 
 from dataclasses import dataclass, field
+import io
+import math
 from typing import Any, Protocol, runtime_checkable
+
+import httpx
 
 
 @dataclass
@@ -70,3 +74,107 @@ class FakeASR:
             noisy_audio=self.noisy_audio,
             segments=list(self.segments),
         )
+
+
+class OpenAIWhisperASR:
+    """ASR provider using OpenAI's hosted whisper-1 model."""
+
+    def __init__(
+        self,
+        api_key: str | None = None,
+        model: str = "whisper-1",
+        timeout_seconds: float = 60.0,
+    ) -> None:
+        self.api_key = api_key
+        self.model = model
+        self.timeout_seconds = timeout_seconds
+
+    def transcribe(
+        self, audio_data: bytes | str | Any, **kwargs: Any
+    ) -> TranscriptResult:
+        """Transcribe audio content via OpenAI Whisper API."""
+        if not self.api_key or not self.api_key.strip():
+            raise ValueError(
+                "OpenAI API key is missing. Please set OPENAI_API_KEY in your .env file."
+            )
+
+        filename = kwargs.get("filename") or "recording.mp3"
+
+        # Read audio bytes if path was provided
+        if isinstance(audio_data, str):
+            with open(audio_data, "rb") as f:
+                content = f.read()
+        elif isinstance(audio_data, (bytes, bytearray)):
+            content = bytes(audio_data)
+        elif hasattr(audio_data, "read"):
+            content = audio_data.read()
+        else:
+            raise ValueError("Unsupported audio data format; expected bytes, buffer, or file path.")
+
+        headers = {"Authorization": f"Bearer {self.api_key.strip()}"}
+        files = {"file": (filename, content)}
+        data = {"model": self.model, "response_format": "verbose_json"}
+
+        with httpx.Client(timeout=self.timeout_seconds) as client:
+            resp = client.post(
+                "https://api.openai.com/v1/audio/transcriptions",
+                headers=headers,
+                files=files,
+                data=data,
+            )
+
+            if resp.status_code != 200:
+                raise RuntimeError(
+                    f"OpenAI Whisper API error (status {resp.status_code}): {resp.text}"
+                )
+
+            res_json = resp.json()
+            full_text = res_json.get("text", "").strip()
+
+            segments: list[TranscriptSegment] = []
+            logprobs: list[float] = []
+
+            for seg in res_json.get("segments", []):
+                seg_text = seg.get("text", "").strip()
+                start_sec = float(seg.get("start", 0.0))
+                end_sec = float(seg.get("end", 0.0))
+                # OpenAI returns avg_logprob, convert to confidence in [0, 1]
+                avg_logprob = seg.get("avg_logprob")
+                conf = 0.90
+                if avg_logprob is not None:
+                    # exp(logprob) gives probability estimate
+                    conf = max(0.1, min(0.99, math.exp(float(avg_logprob))))
+                    logprobs.append(conf)
+
+                segments.append(
+                    TranscriptSegment(
+                        text=seg_text,
+                        start_sec=start_sec,
+                        end_sec=end_sec,
+                        confidence=round(conf, 2),
+                    )
+                )
+
+            avg_conf = (
+                sum(logprobs) / len(logprobs)
+                if logprobs
+                else 0.95
+            )
+
+            return TranscriptResult(
+                text=full_text,
+                avg_confidence=round(avg_conf, 2),
+                noisy_audio=False,
+                segments=segments,
+            )
+
+
+def get_asr_provider(
+    api_key: str | None = None,
+    force_fake: bool = False,
+    canned_text: str = "",
+) -> ASRProvider:
+    """Factory returning configured ASR provider (OpenAI Whisper or FakeASR)."""
+    if not force_fake and api_key and api_key.strip():
+        return OpenAIWhisperASR(api_key=api_key.strip())
+    return FakeASR(canned_text=canned_text)

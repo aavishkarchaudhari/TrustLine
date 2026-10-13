@@ -6,6 +6,7 @@ pydantic-settings==2.5.2
 motor==3.6.0
 pyyaml==6.0.2
 python-dotenv==1.0.1
+python-multipart>=0.0.9
 
 # Auth (Phase 1)
 pyjwt==2.9.0

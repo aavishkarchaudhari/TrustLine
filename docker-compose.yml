@@ -19,6 +19,7 @@ services:
       - "8000:8000"
     environment:
       MONGODB_URI: mongodb://mongodb:27017/trustline
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     depends_on:
       - mongodb
 

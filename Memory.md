@@ -100,6 +100,7 @@ Record decisions that would be costly to rediscover. Format: `date | decision | 
 | 2026-10-13 | Transcripts persisted and exposed only when consent_to_store_transcript is True | Enforces Privacy by Default (Rule 10 & FR-PV-3) |
 | 2026-10-13 | Assessment endpoints scoped strictly by user_id returning 404 for non-owned items | Enforces Object-Level Authorization (FR-AC-2) |
 | 2026-10-13 | ASRProvider and FakeASR decoupled in core/audio/asr.py without heavy dependencies | Prepares Phase 9 audio pipeline without blocking test suites |
+| 2026-10-13 | POST /api/assessments/audio implemented with OpenAI Whisper-1 integration and raw audio discarding | Enforces privacy by default (FR-PV-2); raw audio discarded immediately after transcription |
 
 ---
 

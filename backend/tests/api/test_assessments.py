@@ -368,3 +368,60 @@ def test_delete_nonexistent_assessment_returns_404(client):
     headers = _get_auth_headers(client, "del_nonexistent@example.com")
     res = client.delete("/api/assessments/00000000-0000-0000-0000-000000000000", headers=headers)
     assert res.status_code == 404
+
+
+def test_create_assessment_from_audio_success(client):
+    """POST /api/assessments/audio accepts audio file, transcribes via ASR, and returns assessment."""
+    headers = _get_auth_headers(client, "audio_user@example.com")
+
+    audio_bytes = b"RIFF....WAVEfmt ....data...."
+    files = {"file": ("call_sample.wav", audio_bytes, "audio/wav")}
+    data = {
+        "reported_caller_number": "+919876543210",
+        "claimed_identity": "Bank Officer",
+        "channel": "cellular_call",
+        "consent_to_store_transcript": "true",
+    }
+
+    # Patch get_asr_provider to return FakeASR with test transcript
+    from unittest.mock import patch
+    from app.core.audio.asr import FakeASR
+
+    test_transcript = "Hello, please transfer the money to my account immediately."
+    fake_asr = FakeASR(canned_text=test_transcript)
+
+    with patch("app.api.routes_assessments.get_asr_provider", return_value=fake_asr):
+        res = client.post(
+            "/api/assessments/audio",
+            files=files,
+            data=data,
+            headers=headers,
+        )
+
+    assert res.status_code == 201
+    result = res.json()
+    assert result["transcript"] == test_transcript
+    assert 0 <= result["risk_score"] <= 100
+    assert result["risk_level"] in ["Low", "Medium", "High", "Critical"]
+    assert "REQ_MONEY_TRANSFER" in [c["reason_code"] for c in result["contributions"]]
+
+
+def test_create_assessment_from_audio_invalid_extension(client):
+    """Uploading a non-audio file returns 400 Bad Request."""
+    headers = _get_auth_headers(client, "bad_ext@example.com")
+    files = {"file": ("script.py", b"print('hello')", "text/plain")}
+
+    res = client.post("/api/assessments/audio", files=files, headers=headers)
+    assert res.status_code == 400
+    assert "Unsupported audio format" in res.json()["detail"]
+
+
+def test_create_assessment_from_audio_empty_file(client):
+    """Uploading an empty audio file returns 400 Bad Request."""
+    headers = _get_auth_headers(client, "empty_audio@example.com")
+    files = {"file": ("empty.mp3", b"", "audio/mpeg")}
+
+    res = client.post("/api/assessments/audio", files=files, headers=headers)
+    assert res.status_code == 400
+    assert "empty" in res.json()["detail"].lower()
+

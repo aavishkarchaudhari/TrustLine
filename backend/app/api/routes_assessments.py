@@ -1,15 +1,29 @@
-"""Assessment endpoints (Phase 5).
+"""Assessment endpoints (Phase 5 & Audio Upload).
 
 Guarantees:
 - Rule P10 & FR-RE-5: All scoring logic remains strictly inside core/risk/.
-- Privacy by Default (Rule 10 & FR-PV-3): Transcripts stored only with explicit consent.
+- Privacy by Default (Rule 10, FR-PV-2, FR-PV-3): Raw audio is never stored; transcripts
+  are persisted only with explicit user consent.
 - Object-Level Authorization (FR-AC-2): All lookups and deletions strictly scoped to current_user.
 """
 
+from datetime import datetime
+from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    UploadFile,
+    status,
+)
 
+from app.config import get_settings
+from app.core.audio.asr import get_asr_provider
 from app.dependencies import get_current_user
 from app.schemas.assessment import (
     AssessmentCreateRequest,
@@ -21,16 +35,97 @@ from app.services.assessment_service import AssessmentService
 router = APIRouter(prefix="/assessments", tags=["Assessments"])
 assessment_service = AssessmentService()
 
+ALLOWED_AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac", ".webm"}
+MAX_AUDIO_SIZE_BYTES = 25 * 1024 * 1024  # 25 MB
+
 
 @router.post("", response_model=AssessmentResponse, status_code=status.HTTP_201_CREATED)
 async def create_assessment(
     payload: AssessmentCreateRequest,
     current_user: dict[str, Any] = Depends(get_current_user),
 ) -> AssessmentResponse:
-    """Create a new fraud risk assessment for an interaction transcript."""
+    """Create a new fraud risk assessment from an interaction transcript."""
     return await assessment_service.create_assessment(
         user_id=current_user["user_id"],
         request_data=payload,
+    )
+
+
+@router.post(
+    "/audio",
+    response_model=AssessmentResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_assessment_from_audio(
+    file: UploadFile = File(..., description="Audio file recording (.mp3, .wav, .m4a, .ogg, etc.)"),
+    reported_caller_number: str | None = Form(default=None),
+    claimed_identity: str | None = Form(default=None),
+    channel: str = Form(default="cellular_call"),
+    call_timestamp: datetime | None = Form(default=None),
+    metadata_source: str = Form(default="audio_upload"),
+    consent_to_store_transcript: bool = Form(default=False),
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> AssessmentResponse:
+    """Upload an audio recording, transcribe via Whisper, and assess fraud risk.
+
+    Privacy Guarantee: Raw audio bytes are discarded immediately after transcription (FR-PV-2).
+    """
+    # 1. Validate file extension
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in ALLOWED_AUDIO_EXTENSIONS:
+        allowed = ", ".join(sorted(ALLOWED_AUDIO_EXTENSIONS))
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unsupported audio format '{ext}'. Allowed formats: {allowed}",
+        )
+
+    # 2. Read audio payload and enforce size limit
+    audio_bytes = await file.read()
+    if not audio_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded audio file is empty.",
+        )
+    if len(audio_bytes) > MAX_AUDIO_SIZE_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Audio file exceeds the 25 MB size limit.",
+        )
+
+    # 3. Transcribe via Whisper provider
+    settings = get_settings()
+    asr = get_asr_provider(api_key=settings.openai_api_key)
+
+    try:
+        transcript_result = asr.transcribe(
+            audio_bytes, filename=file.filename or "recording.mp3"
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"ASR transcription failed: {str(exc)}",
+        )
+
+    if not transcript_result.text or not transcript_result.text.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Could not extract intelligible speech from the audio file.",
+        )
+
+    # 4. Feed transcript into unified assessment pipeline
+    req_data = AssessmentCreateRequest(
+        transcript=transcript_result.text,
+        reported_caller_number=reported_caller_number,
+        claimed_identity=claimed_identity,
+        channel=channel,
+        call_timestamp=call_timestamp,
+        metadata_source=metadata_source or "audio_upload",
+        consent_to_store_transcript=consent_to_store_transcript,
+    )
+
+    return await assessment_service.create_assessment(
+        user_id=current_user["user_id"],
+        request_data=req_data,
     )
 
 

@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     backend_port: int = 8000
     frontend_port: int = 5173
     cors_origins: str = "http://localhost:5173"
+    openai_api_key: str | None = None
+    openai_whisper_model: str = "whisper-1"
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 
