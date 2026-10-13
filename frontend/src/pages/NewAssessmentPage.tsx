@@ -1,17 +1,24 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Navbar } from "../components/Navbar";
 import { ConsentCheckbox } from "../components/ConsentCheckbox";
 import { apiClient } from "../api/client";
-import { useCreateAssessment, useCreateAssessmentAudio } from "../api/assessments";
-import type { ContactResponse, Channel } from "../types";
+import {
+  useCreateAssessment,
+  useCreateAssessmentAudio,
+} from "../api/assessments";
+import type { Channel, ContactResponse } from "../types";
+
+type AssessmentMode = "transcript" | "audio";
+
+const MAX_AUDIO_SIZE_BYTES = 25 * 1024 * 1024;
+const fieldClassName =
+  "mt-2 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-[#1976D2] focus:outline-none focus:ring-4 focus:ring-blue-100";
 
 export default function NewAssessmentPage() {
   const navigate = useNavigate();
   const [contacts, setContacts] = useState<ContactResponse[]>([]);
-  const [mode, setMode] = useState<"transcript" | "audio">("transcript");
-
-  // Form fields
+  const [mode, setMode] = useState<AssessmentMode>("transcript");
   const [transcript, setTranscript] = useState("");
   const [reportedNumber, setReportedNumber] = useState("");
   const [claimedIdentity, setClaimedIdentity] = useState("");
@@ -19,7 +26,6 @@ export default function NewAssessmentPage() {
   const [callTimestamp, setCallTimestamp] = useState("");
   const [consentToStore, setConsentToStore] = useState(false);
   const [audioFile, setAudioFile] = useState<File | null>(null);
-
   const [formError, setFormError] = useState<string | null>(null);
 
   const createAssessmentMutation = useCreateAssessment();
@@ -27,59 +33,37 @@ export default function NewAssessmentPage() {
   const isSubmitting = createAssessmentMutation.isPending || createAudioMutation.isPending;
 
   useEffect(() => {
-    apiClient
-      .listContacts()
-      .then((data) => setContacts(data))
-      .catch(() => {});
+    apiClient.listContacts().then(setContacts).catch(() => undefined);
   }, []);
 
   const handleContactSelect = (contactName: string) => {
     setClaimedIdentity(contactName);
-    const matched = contacts.find((c) => c.display_name === contactName);
-    if (matched && matched.verified_numbers && matched.verified_numbers.length > 0) {
-      // Suggest their verified number or fill it
-      if (!reportedNumber) {
-        setReportedNumber(matched.verified_numbers[0]);
-      }
+    const matched = contacts.find((contact) => contact.display_name === contactName);
+    if (!reportedNumber && matched?.verified_numbers?.[0]) {
+      setReportedNumber(matched.verified_numbers[0]);
     }
   };
 
-  // Sample scenarios for easy demo/testing in hackathon
-  const loadScenario = (type: "emergency" | "bank_otp" | "safe") => {
-    if (type === "emergency") {
-      setClaimedIdentity("Alex (Son)");
-      setReportedNumber("+1-555-0199");
-      setChannel("cellular_call");
-      setTranscript(
-        "Dad, it's me Alex! I'm in huge trouble. My car crashed into someone and I'm at the county detention precinct right now. The public attorney said I need bail immediately or I will be transferred to county jail. Please wire $3,500 to this cash app or gift card immediately and don't tell mom, she'll panic!"
-      );
-    } else if (type === "bank_otp") {
-      setClaimedIdentity("Chase Fraud Security");
-      setReportedNumber("+1-800-935-9935");
-      setChannel("cellular_call");
-      setTranscript(
-        "Hello, this is officer Miller from Fraud Prevention Unit at Chase. We noticed unauthorized international debit transactions totaling $2,400. To block the transfer, I just sent a 6-digit one-time passcode to your mobile phone. Please read back the OTP immediately to verify account ownership."
-      );
-    } else {
-      setClaimedIdentity("Sarah (Wife)");
-      setReportedNumber("+1-555-0142");
-      setChannel("cellular_call");
-      setTranscript(
-        "Hey honey, just finished the grocery run at Trader Joe's. Did you want oat milk or almond milk? I'll be home in about twenty minutes, see you soon!"
-      );
+  const handleFileChange = (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > MAX_AUDIO_SIZE_BYTES) {
+      setAudioFile(null);
+      setFormError("Choose an audio file smaller than 25 MB.");
+      return;
     }
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
     setFormError(null);
+    setAudioFile(file);
+  };
 
-    if (mode === "transcript") {
-      if (!transcript.trim()) {
-        setFormError("Please enter or paste the interaction transcript.");
-        return;
-      }
-      try {
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setFormError(null);
+    try {
+      if (mode === "transcript") {
+        if (!transcript.trim()) {
+          setFormError("Enter or paste the interaction transcript to continue.");
+          return;
+        }
         const result = await createAssessmentMutation.mutateAsync({
           transcript: transcript.trim(),
           reported_caller_number: reportedNumber.trim(),
@@ -90,310 +74,84 @@ export default function NewAssessmentPage() {
           metadata_source: "user_entered",
         });
         navigate(`/assessments/${result.assessment_id}`);
-      } catch (err: unknown) {
-        setFormError(err instanceof Error ? err.message : "Failed to analyze interaction.");
-      }
-    } else {
-      if (!audioFile) {
-        setFormError("Please upload an audio file (.mp3, .wav, .m4a, .ogg).");
         return;
       }
-      try {
-        const formData = new FormData();
-        formData.append("file", audioFile);
-        if (reportedNumber) formData.append("reported_caller_number", reportedNumber.trim());
-        if (claimedIdentity) formData.append("claimed_identity", claimedIdentity.trim());
-        formData.append("channel", channel);
-        if (callTimestamp) formData.append("call_timestamp", new Date(callTimestamp).toISOString());
-        formData.append("metadata_source", "audio_upload");
-        formData.append("consent_to_store_transcript", String(consentToStore));
 
-        const result = await createAudioMutation.mutateAsync(formData);
-        navigate(`/assessments/${result.assessment_id}`);
-      } catch (err: unknown) {
-        setFormError(err instanceof Error ? err.message : "Failed to process audio recording.");
+      if (!audioFile) {
+        setFormError("Choose an audio recording before starting analysis.");
+        return;
       }
+
+      const formData = new FormData();
+      formData.append("file", audioFile);
+      if (reportedNumber) formData.append("reported_caller_number", reportedNumber.trim());
+      if (claimedIdentity) formData.append("claimed_identity", claimedIdentity.trim());
+      formData.append("channel", channel);
+      if (callTimestamp) formData.append("call_timestamp", new Date(callTimestamp).toISOString());
+      formData.append("metadata_source", "audio_upload");
+      formData.append("consent_to_store_transcript", String(consentToStore));
+      const result = await createAudioMutation.mutateAsync(formData);
+      navigate(`/assessments/${result.assessment_id}`);
+    } catch (error: unknown) {
+      setFormError(error instanceof Error ? error.message : "We could not analyze this interaction.");
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+    <div className="min-h-screen bg-[#F6F8FB] text-[#102A43]">
       <Navbar />
-
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        {/* Page Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                Phase 6 Analysis Engine
-              </span>
-            </div>
-            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-              New Fraud Risk Assessment
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              Input call audio or transcript to evaluate voice-clone indicators and social engineering tactics.
-            </p>
-          </div>
-
-          {/* Quick Demo Pre-fills */}
-          <div className="flex flex-wrap items-center gap-1.5 self-start sm:self-center">
-            <span className="text-[11px] font-semibold text-slate-400 mr-1">Demo Scenarios:</span>
-            <button
-              type="button"
-              onClick={() => loadScenario("emergency")}
-              className="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 transition-colors"
-            >
-              🚨 Bail Scam
-            </button>
-            <button
-              type="button"
-              onClick={() => loadScenario("bank_otp")}
-              className="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition-colors"
-            >
-              💳 Bank OTP
-            </button>
-            <button
-              type="button"
-              onClick={() => loadScenario("safe")}
-              className="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors"
-            >
-              ✓ Safe Call
-            </button>
-          </div>
+      <main className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+        <div className="border-b border-[#D9E2EC] pb-7">
+          <p className="text-sm font-semibold text-[#1976D2]">New assessment</p>
+          <h1 className="mt-2 text-3xl font-bold tracking-[-0.03em] text-[#102A43] sm:text-4xl">Assess an interaction</h1>
+          <p className="mt-3 max-w-2xl text-base leading-7 text-[#486581]">Provide a transcript or recording. We’ll surface risk indicators and the safest next step.</p>
         </div>
 
-        {formError && (
-          <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-800 flex items-start gap-3">
-            <svg className="w-4 h-4 text-red-600 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <div className="flex-1 font-medium">{formError}</div>
-          </div>
-        )}
+        {formError && <div role="alert" className="mt-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900"><AlertIcon /><div><p className="font-semibold">Unable to continue</p><p className="mt-0.5 leading-6">{formError}</p></div></div>}
 
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Input Format Selector */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider">
-                1. Voice Interaction Content
-              </h2>
-              <div className="flex bg-slate-100 rounded-lg p-0.5 border border-slate-200 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setMode("transcript")}
-                  className={`px-3 py-1 font-semibold rounded-md transition-all ${
-                    mode === "transcript"
-                      ? "bg-white text-blue-700 shadow-sm"
-                      : "text-slate-500 hover:text-slate-800"
-                  }`}
-                >
-                  Text Transcript
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMode("audio")}
-                  className={`px-3 py-1 font-semibold rounded-md transition-all ${
-                    mode === "audio"
-                      ? "bg-white text-blue-700 shadow-sm"
-                      : "text-slate-500 hover:text-slate-800"
-                  }`}
-                >
-                  Audio Upload (ASR)
-                </button>
-              </div>
+        <form onSubmit={handleSubmit} className="mt-7 space-y-6">
+          <section aria-labelledby="content-heading" className="rounded-xl border border-[#D9E2EC] bg-white p-5 shadow-sm sm:p-7">
+            <SectionHeading number="01" id="content-heading" title="Interaction evidence" description="A transcript is usually the fastest option." />
+            <div className="mt-6 grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Evidence format">
+              <ModeCard active={mode === "transcript"} title="Transcript or notes" description="Paste what was said during the interaction." onClick={() => setMode("transcript")} />
+              <ModeCard active={mode === "audio"} title="Audio recording" description="Upload a recording for speech and voice analysis." onClick={() => setMode("audio")} />
             </div>
+            {mode === "transcript" ? <TranscriptInput transcript={transcript} setTranscript={setTranscript} /> : <AudioInput audioFile={audioFile} handleFileChange={handleFileChange} removeFile={() => setAudioFile(null)} />}
+          </section>
 
-            {mode === "transcript" ? (
-              <div className="space-y-2">
-                <label htmlFor="transcript" className="block text-xs font-semibold text-slate-700">
-                  Call Dialogue / Transcript <span className="text-red-500">*</span>
-                </label>
-                <textarea
-                  id="transcript"
-                  rows={6}
-                  value={transcript}
-                  onChange={(e) => setTranscript(e.target.value)}
-                  placeholder="Paste verbatim dialogue from the caller, voicemail transcript, or speech notes..."
-                  className="w-full text-xs sm:text-sm rounded-xl border border-slate-300 p-3.5 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all font-mono leading-relaxed"
-                  required
-                />
-                <div className="flex justify-between items-center text-[11px] text-slate-400">
-                  <span>Captures linguistic cues, coercive urgency, and credential requests.</span>
-                  <span>{transcript.length} characters</span>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <label className="block text-xs font-semibold text-slate-700">
-                  Audio Recording File (.mp3, .wav, .m4a, .ogg) <span className="text-red-500">*</span>
-                </label>
-                <div className="border-2 border-dashed border-slate-200 rounded-2xl p-6 text-center hover:border-blue-400 transition-colors bg-slate-50/50">
-                  <input
-                    type="file"
-                    accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.webm"
-                    onChange={(e) => {
-                      if (e.target.files && e.target.files[0]) {
-                        setAudioFile(e.target.files[0]);
-                      }
-                    }}
-                    className="hidden"
-                    id="audio-upload-input"
-                  />
-                  <label htmlFor="audio-upload-input" className="cursor-pointer block">
-                    <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 mx-auto flex items-center justify-center mb-2">
-                      <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-                      </svg>
-                    </div>
-                    <span className="text-xs font-bold text-blue-600 hover:underline">
-                      Click to choose audio file
-                    </span>
-                    <span className="text-xs text-slate-500 block mt-0.5">
-                      {audioFile ? `Selected: ${audioFile.name} (${(audioFile.size / 1024 / 1024).toFixed(2)} MB)` : "Max file size: 25 MB"}
-                    </span>
-                  </label>
-                </div>
-                <div className="p-3 bg-blue-50/70 border border-blue-100 rounded-xl text-xs text-blue-800 flex items-center gap-2">
-                  <svg className="w-4 h-4 text-blue-600 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                  <span>
-                    Privacy Guarantee: Audio is transcribed via Whisper in-memory and discarded immediately after scoring.
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Caller & Channel Metadata */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-            <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-3">
-              2. Caller & Channel Details
-            </h2>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label htmlFor="reported-number" className="block text-xs font-semibold text-slate-700 mb-1">
-                  Reported Caller ID / Number
-                </label>
-                <input
-                  id="reported-number"
-                  type="text"
-                  value={reportedNumber}
-                  onChange={(e) => setReportedNumber(e.target.value)}
-                  placeholder="+1-555-0199 or Unknown"
-                  className="w-full text-xs sm:text-sm rounded-xl border border-slate-300 px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 font-mono"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="claimed-identity" className="block text-xs font-semibold text-slate-700 mb-1">
-                  Claimed Identity / Organization
-                </label>
-                <div className="relative">
-                  <input
-                    id="claimed-identity"
-                    type="text"
-                    value={claimedIdentity}
-                    onChange={(e) => setClaimedIdentity(e.target.value)}
-                    placeholder="e.g. Alex (Son), Chase Bank, IRS"
-                    className="w-full text-xs sm:text-sm rounded-xl border border-slate-300 px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
-                  />
-                  {contacts.length > 0 && (
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      <span className="text-[10px] text-slate-400 self-center">Contacts:</span>
-                      {contacts.slice(0, 3).map((c) => (
-                        <button
-                          key={c.contact_id}
-                          type="button"
-                          onClick={() => handleContactSelect(c.display_name)}
-                          className="text-[10px] bg-slate-100 hover:bg-slate-200 px-1.5 py-0.5 rounded text-slate-700"
-                        >
-                          {c.display_name}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="channel" className="block text-xs font-semibold text-slate-700 mb-1">
-                  Interaction Channel
-                </label>
-                <select
-                  id="channel"
-                  value={channel}
-                  onChange={(e) => setChannel(e.target.value as Channel)}
-                  className="w-full text-xs sm:text-sm rounded-xl border border-slate-300 px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 bg-white"
-                >
-                  <option value="cellular_call">Cellular Voice Call</option>
-                  <option value="whatsapp">WhatsApp Voice / Audio</option>
-                  <option value="telegram">Telegram Audio</option>
-                  <option value="sms">SMS Text Message</option>
-                  <option value="video_call">Video Conference (Zoom/Meet)</option>
-                  <option value="email">Email Follow-Up</option>
-                  <option value="unknown">Unknown Channel</option>
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor="call-timestamp" className="block text-xs font-semibold text-slate-700 mb-1">
-                  Call Date & Time (Optional)
-                </label>
-                <input
-                  id="call-timestamp"
-                  type="datetime-local"
-                  value={callTimestamp}
-                  onChange={(e) => setCallTimestamp(e.target.value)}
-                  className="w-full text-xs sm:text-sm rounded-xl border border-slate-300 px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 bg-white"
-                />
-              </div>
+          <section aria-labelledby="details-heading" className="rounded-xl border border-[#D9E2EC] bg-white p-5 shadow-sm sm:p-7">
+            <SectionHeading number="02" id="details-heading" title="Context and privacy" description="Add only the details you know. They help identify inconsistencies." />
+            <div className="mt-6 grid gap-5 sm:grid-cols-2">
+              <Field label="Reported caller ID or number" htmlFor="reported-number"><input id="reported-number" value={reportedNumber} onChange={(event) => setReportedNumber(event.target.value)} placeholder="Number or Unknown" className={`${fieldClassName} font-mono`} /></Field>
+              <Field label="Claimed identity or organization" htmlFor="claimed-identity"><input id="claimed-identity" value={claimedIdentity} onChange={(event) => setClaimedIdentity(event.target.value)} placeholder="Name, relationship, or organization" className={fieldClassName} />{contacts.length > 0 && <div className="mt-3 flex flex-wrap items-center gap-2"><span className="text-xs font-medium text-[#627D98]">Trusted contacts</span>{contacts.slice(0, 3).map((contact) => <button key={contact.contact_id} type="button" onClick={() => handleContactSelect(contact.display_name)} className="min-h-9 rounded-md border border-slate-200 px-2.5 text-xs font-semibold text-[#334E68] hover:border-[#B8C7D9] hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1976D2]">{contact.display_name}</button>)}</div>}</Field>
+              <Field label="Interaction channel" htmlFor="channel"><select id="channel" value={channel} onChange={(event) => setChannel(event.target.value as Channel)} className={fieldClassName}><option value="cellular_call">Cellular voice call</option><option value="whatsapp">WhatsApp voice or audio</option><option value="telegram">Telegram audio</option><option value="sms">SMS text message</option><option value="video_call">Video call</option><option value="email">Email follow-up</option><option value="unknown">Unknown channel</option></select></Field>
+              <Field label="Date and time" htmlFor="call-timestamp" hint="Optional; helps identify unusual timing."><input id="call-timestamp" type="datetime-local" value={callTimestamp} onChange={(event) => setCallTimestamp(event.target.value)} className={fieldClassName} /></Field>
             </div>
-          </div>
+            <div className="mt-6 border-t border-[#D9E2EC] pt-6">
+              <h3 id="privacy-heading" className="text-sm font-semibold text-[#243B53]">Transcript storage</h3>
+              <p className="mt-1 text-sm text-[#627D98]">Choose whether this transcript appears in your assessment history.</p>
+              <div className="mt-4"><ConsentCheckbox checked={consentToStore} onChange={setConsentToStore} /></div>
+            </div>
+          </section>
 
-          {/* Privacy & Consent */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-            <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-3">
-              3. Privacy & Storage Settings
-            </h2>
-            <ConsentCheckbox checked={consentToStore} onChange={setConsentToStore} />
-          </div>
-
-          {/* Submit Action */}
-          <div className="flex items-center justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => navigate("/dashboard")}
-              className="px-5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-700 hover:to-indigo-700 shadow-md shadow-blue-500/25 disabled:opacity-50 transition-all cursor-pointer"
-            >
-              {isSubmitting ? (
-                <>
-                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  <span>Evaluating Risk Heuristics…</span>
-                </>
-              ) : (
-                <>
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                  </svg>
-                  <span>Evaluate Risk Score</span>
-                </>
-              )}
-            </button>
+          <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-6 sm:flex-row sm:items-center sm:justify-between">
+            <p className="max-w-md text-sm leading-6 text-[#627D98]">TrustLine provides risk indicators to support your decision. Always verify independently before sending money or sharing a code.</p>
+            <div className="flex flex-col gap-3 sm:flex-row"><button type="button" onClick={() => navigate("/dashboard")} className="min-h-11 rounded-lg px-4 text-sm font-semibold text-[#486581] hover:bg-slate-100 hover:text-[#102A43] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1976D2]">Cancel</button><button type="submit" disabled={isSubmitting} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#1976D2] px-5 text-sm font-semibold text-white shadow-sm hover:bg-[#125AA0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1976D2] disabled:cursor-not-allowed disabled:opacity-60">{isSubmitting ? <><Spinner /><span>Analyzing interaction…</span></> : <><ShieldIcon /><span>Analyze interaction</span></>}</button></div>
           </div>
         </form>
       </main>
     </div>
   );
 }
+
+function TranscriptInput({ transcript, setTranscript }: { transcript: string; setTranscript: (value: string) => void }) { return <div className="mt-6"><label htmlFor="transcript" className="text-sm font-semibold text-[#243B53]">What did the caller say? <span className="text-[#B42318]">*</span></label><p id="transcript-help" className="mt-1 text-sm text-[#627D98]">Include requests for money, passcodes, secrecy, or deadlines where possible.</p><textarea id="transcript" required rows={8} value={transcript} onChange={(event) => setTranscript(event.target.value)} aria-describedby="transcript-help transcript-count" placeholder="Paste the voicemail transcript, caller dialogue, or your notes here…" className={`${fieldClassName} mt-3 min-h-44 resize-y font-mono text-[13px] leading-6`} /><p id="transcript-count" className="mt-2 text-right text-xs tabular-nums text-[#829AB1]">{transcript.length.toLocaleString()} characters</p></div>; }
+function AudioInput({ audioFile, handleFileChange, removeFile }: { audioFile: File | null; handleFileChange: (file: File | undefined) => void; removeFile: () => void }) { return <div className="mt-6"><label htmlFor="audio-upload-input" className="block text-sm font-semibold text-[#243B53]">Audio recording <span className="text-[#B42318]">*</span></label><p className="mt-1 text-sm text-[#627D98]">MP3, WAV, M4A, OGG, FLAC, AAC, or WebM. Maximum file size: 25 MB.</p><div className="mt-3 rounded-xl border border-dashed border-[#B8C7D9] bg-[#F8FBFE] p-6 sm:p-8"><input id="audio-upload-input" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac,.webm" className="sr-only" onChange={(event) => handleFileChange(event.target.files?.[0])} />{audioFile ? <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"><div className="flex min-w-0 items-center gap-3"><div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-[#1976D2]"><AudioIcon /></div><div className="min-w-0"><p className="truncate text-sm font-semibold text-[#243B53]">{audioFile.name}</p><p className="mt-0.5 text-sm text-[#627D98]">{(audioFile.size / 1024 / 1024).toFixed(2)} MB ready for analysis</p></div></div><button type="button" onClick={removeFile} className="min-h-11 rounded-lg px-3 text-sm font-semibold text-[#B42318] hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1976D2]">Remove file</button></div> : <div className="text-center"><div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-blue-100 text-[#1976D2]"><UploadIcon /></div><label htmlFor="audio-upload-input" className="mt-4 inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-[#B8C7D9] bg-white px-4 py-2 text-sm font-semibold text-[#125AA0] shadow-sm hover:bg-blue-50 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#1976D2]">Choose audio file</label></div>}</div><div className="mt-4 flex gap-3 rounded-xl border border-blue-100 bg-[#EAF4FE] p-4 text-sm leading-6 text-[#234E72]"><InfoIcon /><p><span className="font-semibold">Privacy by default.</span> Audio is analyzed for this assessment and is not retained as a raw file.</p></div></div>; }
+function SectionHeading({ number, id, title, description }: { number: string; id: string; title: string; description: string }) { return <div className="flex gap-4"><span className="pt-0.5 font-mono text-xs font-semibold tracking-wider text-[#1976D2]">{number}</span><div><h2 id={id} className="text-lg font-bold tracking-[-0.01em] text-[#102A43]">{title}</h2><p className="mt-1 text-sm leading-6 text-[#627D98]">{description}</p></div></div>; }
+function Field({ label, htmlFor, hint, children }: { label: string; htmlFor: string; hint?: string; children: React.ReactNode }) { return <div><label htmlFor={htmlFor} className="text-sm font-semibold text-[#243B53]">{label}</label>{hint && <p className="mt-1 text-sm text-[#627D98]">{hint}</p>}{children}</div>; }
+function ModeCard({ active, title, description, onClick }: { active: boolean; title: string; description: string; onClick: () => void }) { return <button type="button" role="radio" aria-checked={active} onClick={onClick} className={`min-h-24 rounded-lg border p-4 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1976D2] ${active ? "border-[#1976D2] bg-[#EAF4FE] ring-1 ring-[#1976D2]" : "border-slate-200 bg-white hover:border-[#B8C7D9] hover:bg-slate-50"}`}><span className="flex items-start gap-3"><span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${active ? "border-[#1976D2]" : "border-slate-400"}`}>{active && <span className="h-2 w-2 rounded-full bg-[#1976D2]" />}</span><span><span className="block text-sm font-semibold text-[#243B53]">{title}</span><span className="mt-1 block text-sm leading-5 text-[#627D98]">{description}</span></span></span></button>; }
+function AlertIcon() { return <svg aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M12 3a9 9 0 100 18 9 9 0 000-18z" /></svg>; }
+function InfoIcon() { return <svg aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-[#1976D2]" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>; }
+function UploadIcon() { return <svg aria-hidden="true" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 16V4m0 0L8 8m4-4l4 4M5 14v5a2 2 0 002 2h10a2 2 0 002-2v-5" /></svg>; }
+function AudioIcon() { return <svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 18V5l10-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zm10-2a3 3 0 11-6 0 3 3 0 016 0z" /></svg>; }
+function ShieldIcon() { return <svg aria-hidden="true" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.6-4A12 12 0 0112 3a12 12 0 01-8.6 3A12 12 0 003 9c0 5.6 3.8 10.3 9 11.6C17.2 19.3 21 14.6 21 9c0-1-.1-2-.4-3z" /></svg>; }
+function Spinner() { return <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />; }

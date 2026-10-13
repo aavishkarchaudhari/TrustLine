@@ -82,7 +82,7 @@ export default function ContactsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+    <div className="app-shell flex flex-col">
       <Navbar />
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
@@ -253,7 +253,7 @@ function ContactCard({
       <div>
         <div className="flex items-start justify-between gap-3 mb-3">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold text-sm flex items-center justify-center shadow-sm">
+            <div className="w-11 h-11 rounded-xl bg-[#1976D2] text-white font-bold text-sm flex items-center justify-center shadow-sm">
               {initials}
             </div>
             <div>

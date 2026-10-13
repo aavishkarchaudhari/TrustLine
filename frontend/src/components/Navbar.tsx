@@ -37,13 +37,13 @@ export const Navbar: React.FC = () => {
   ];
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-slate-200/80 bg-white/80 backdrop-blur-md">
+    <header className="sticky top-0 z-40 w-full border-b border-[#D9E2EC] bg-white">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex h-16 items-center justify-between">
           {/* Logo & Brand */}
           <div className="flex items-center gap-8">
             <Link to="/dashboard" className="flex items-center gap-2.5 group">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-violet-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20 group-hover:scale-105 transition-transform">
+              <div className="w-9 h-9 rounded-xl bg-[#1976D2] flex items-center justify-center text-white shadow-sm group-hover:bg-[#125AA0] transition-colors">
                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path
                     strokeLinecap="round"
@@ -54,14 +54,9 @@ export const Navbar: React.FC = () => {
                 </svg>
               </div>
               <div className="flex flex-col">
-                <span className="font-bold text-lg text-slate-900 tracking-tight flex items-center gap-1.5">
-                  TrustLine
-                  <span className="px-1.5 py-0.2 rounded text-[10px] font-mono font-bold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200/60">
-                    AI Shield
-                  </span>
-                </span>
+                <span className="font-bold text-lg text-slate-900 tracking-tight">TrustLine</span>
                 <span className="text-[11px] text-slate-500 -mt-1 hidden sm:block">
-                  Voice-Clone Defense System
+                  Voice risk operations
                 </span>
               </div>
             </Link>
@@ -92,7 +87,7 @@ export const Navbar: React.FC = () => {
             {/* Quick assess CTA */}
             <Link
               to="/assessments/new"
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-sm shadow-blue-500/20 transition-all hover:shadow"
+              className="inline-flex min-h-10 items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-[#1976D2] hover:bg-[#125AA0] shadow-sm transition-colors"
             >
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
@@ -115,7 +110,8 @@ export const Navbar: React.FC = () => {
               <button
                 onClick={handleLogout}
                 title="Log out"
-                className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+                aria-label="Log out"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
               >
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path
@@ -133,7 +129,8 @@ export const Navbar: React.FC = () => {
           <div className="flex md:hidden items-center gap-2">
             <Link
               to="/assessments/new"
-              className="p-2 rounded-lg bg-blue-600 text-white"
+              aria-label="Run new assessment"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-blue-600 text-white"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
@@ -141,7 +138,10 @@ export const Navbar: React.FC = () => {
             </Link>
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 rounded-lg text-slate-600 hover:bg-slate-100"
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-navigation"
+              aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
             >
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 {mobileMenuOpen ? (
@@ -156,7 +156,7 @@ export const Navbar: React.FC = () => {
 
         {/* Mobile dropdown menu */}
         {mobileMenuOpen && (
-          <div className="md:hidden py-3 border-t border-slate-200 space-y-1">
+          <div id="mobile-navigation" className="md:hidden py-3 border-t border-slate-200 space-y-1">
             {navLinks.map((link) => (
               <Link
                 key={link.path}

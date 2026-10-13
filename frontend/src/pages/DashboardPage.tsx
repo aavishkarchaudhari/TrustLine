@@ -53,12 +53,12 @@ export default function DashboardPage() {
   const medRiskCount = assessments.filter((a) => a.risk_level === "Medium").length;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+    <div className="app-shell flex flex-col">
       <Navbar />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         {/* Welcome Hero Banner */}
-        <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-lg shadow-blue-900/10 relative overflow-hidden">
+        <div className="bg-[#102A43] rounded-2xl p-6 sm:p-8 text-white shadow-md shadow-slate-900/10 relative overflow-hidden">
           <div className="absolute right-0 top-0 bottom-0 w-1/3 bg-gradient-to-l from-blue-500/10 to-transparent pointer-events-none" />
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div>
@@ -99,7 +99,7 @@ export default function DashboardPage() {
 
         {/* Stats Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
+          <div className="bg-white p-5 rounded-xl border border-[#D9E2EC] shadow-sm flex items-center justify-between">
             <div>
               <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block">
                 Total Assessments
@@ -342,7 +342,7 @@ export default function DashboardPage() {
         </div>
 
         {/* 4-Step Out-of-Band Protection Guide */}
-        <div className="bg-gradient-to-br from-slate-900 to-indigo-950 rounded-2xl p-6 text-white space-y-4">
+        <div className="bg-[#102A43] rounded-2xl p-6 text-white space-y-4">
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full bg-blue-400"></span>
             <h3 className="text-sm font-bold tracking-wide uppercase text-blue-200">

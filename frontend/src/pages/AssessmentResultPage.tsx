@@ -147,7 +147,7 @@ export default function AssessmentResultPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+    <div className="app-shell flex flex-col">
       <Navbar />
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
@@ -297,21 +297,26 @@ export default function AssessmentResultPage() {
           level={activeAssessment.risk_level}
         />
 
-        {/* ─── DUAL AI MODEL OUTPUTS ─────────────────────────────────────────────── */}
-        <div className="space-y-2">
-          <div className="flex items-center gap-3">
-            <div className="flex-1 border-t border-slate-200" />
-            <span className="text-[11px] font-bold uppercase tracking-widest text-slate-400 shrink-0">
-              Dual AI Model Analysis Results
-            </span>
-            <div className="flex-1 border-t border-slate-200" />
-          </div>
-          <p className="text-xs text-center text-slate-400">
-            Two independent models produce separate risk outputs — neither is merged or averaged below.
-          </p>
-        </div>
+        <RiskScoreExplainer
+          score={activeAssessment.risk_score}
+          level={activeAssessment.risk_level}
+          hasMandatoryWarning={activeAssessment.mandatory_warning}
+        />
 
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        {/* Technical evidence remains available without competing with the safety decision. */}
+        <details className="group rounded-xl border border-[#D9E2EC] bg-white">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 px-5 py-3 text-sm font-semibold text-[#243B53] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#1976D2]">
+            <span>Technical analysis details</span>
+            <span className="flex items-center gap-2 text-xs font-medium text-[#627D98]">
+              For review
+              <svg aria-hidden="true" className="h-4 w-4 transition-transform duration-200 group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="m6 9 6 6 6-6" />
+              </svg>
+            </span>
+          </summary>
+          <div className="border-t border-[#D9E2EC] p-5 sm:p-6">
+            <p className="mb-5 text-sm leading-6 text-[#627D98]">Model-level voice and language outputs are supporting evidence. They do not establish a caller’s identity.</p>
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
 
           {/* ── OUTPUT 1: Dhwani + AASIST — Voice Authenticity (AI-Generated vs Human) ── */}
           <div className={`rounded-2xl border-2 p-6 shadow-sm space-y-4 ${
@@ -723,8 +728,9 @@ export default function AssessmentResultPage() {
               </div>
             )}
           </div>
-        </div>
-        {/* ─── END DUAL AI MODEL OUTPUTS ─────────────────────────────────────────── */}
+            </div>
+          </div>
+        </details>
 
         {/* Scored Reasons Breakdown */}
         {/* Scored Reasons Breakdown */}
@@ -770,5 +776,56 @@ export default function AssessmentResultPage() {
         <LimitationNotice customText={limitations} />
       </main>
     </div>
+  );
+}
+
+function RiskScoreExplainer({
+  score,
+  level,
+  hasMandatoryWarning,
+}: {
+  score: number;
+  level: "Low" | "Medium" | "High" | "Critical";
+  hasMandatoryWarning: boolean;
+}) {
+  const ranges = [
+    { label: "0–24", name: "Low", action: "Check the context before acting.", color: "bg-emerald-500", active: "border-emerald-300 bg-emerald-50" },
+    { label: "25–49", name: "Medium", action: "Verify through a saved contact method.", color: "bg-amber-500", active: "border-amber-300 bg-amber-50" },
+    { label: "50–74", name: "High", action: "End the interaction and verify independently.", color: "bg-orange-500", active: "border-orange-300 bg-orange-50" },
+    { label: "75–100", name: "Critical", action: "Do not send money or share codes; verify independently.", color: "bg-red-600", active: "border-red-300 bg-red-50" },
+  ] as const;
+
+  return (
+    <section aria-labelledby="score-explainer-heading" className="rounded-xl border border-[#D9E2EC] bg-white p-5 shadow-sm sm:p-6">
+      <div className="flex flex-col justify-between gap-3 border-b border-[#D9E2EC] pb-4 sm:flex-row sm:items-start">
+        <div>
+          <p className="text-sm font-semibold text-[#1976D2]">Score guide</p>
+          <h2 id="score-explainer-heading" className="mt-1 text-xl font-bold tracking-[-0.02em] text-[#102A43]">What your risk score means</h2>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-[#486581]">Your score is {score} out of 100. Higher scores mean more indicators that you should pause and verify independently—not proof about who the caller is.</p>
+        </div>
+        <RiskBadge level={level} score={score} />
+      </div>
+
+      <ol className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Risk score ranges">
+        {ranges.map((range) => {
+          const isCurrentRange = range.name === level;
+          return (
+            <li key={range.name} className={`rounded-lg border p-3 ${isCurrentRange ? range.active : "border-slate-200 bg-[#F8FBFE]"}`}>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-xs font-semibold text-[#334E68]">{range.label}</span>
+                {isCurrentRange && <span className="text-xs font-semibold text-[#102A43]">Your score</span>}
+              </div>
+              <div className="mt-2 flex items-center gap-2">
+                <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${range.color}`} />
+                <span className="text-sm font-semibold text-[#243B53]">{range.name}</span>
+              </div>
+              <p className="mt-1 text-xs leading-5 text-[#627D98]">{range.action}</p>
+            </li>
+          );
+        })}
+      </ol>
+
+      {hasMandatoryWarning && <p role="alert" className="mt-4 text-sm font-semibold text-[#B42318]">A request for a code, password, or urgent payment requires an independent check regardless of this score.</p>}
+    </section>
   );
 }

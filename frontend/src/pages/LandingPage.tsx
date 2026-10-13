@@ -73,14 +73,14 @@ export default function LandingPage() {
   const [activeScenario, setActiveScenario] = useState(demoScenarios[0]);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans selection:bg-blue-500 selection:text-white">
+    <div className="app-shell flex flex-col font-sans selection:bg-[#1976D2] selection:text-white">
       {/* ── Sticky Navigation Bar ── */}
-      <header className="sticky top-0 z-50 w-full border-b border-slate-200/80 bg-white/80 backdrop-blur-md">
+      <header className="sticky top-0 z-50 w-full border-b border-[#D9E2EC] bg-white/95 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex h-16 items-center justify-between">
             {/* Brand Logo */}
             <Link to="/" className="flex items-center gap-2.5 group">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-violet-600 flex items-center justify-center text-white shadow-md shadow-blue-500/25 group-hover:scale-105 transition-transform">
+              <div className="w-10 h-10 rounded-xl bg-[#1976D2] flex items-center justify-center text-white shadow-sm group-hover:bg-[#125AA0] transition-colors">
                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path
                     strokeLinecap="round"
@@ -124,7 +124,7 @@ export default function LandingPage() {
               {isAuthenticated ? (
                 <button
                   onClick={() => navigate("/dashboard")}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-md shadow-blue-500/25 transition-all"
+                  className="inline-flex min-h-10 items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-[#1976D2] hover:bg-[#125AA0] shadow-sm transition-colors"
                 >
                   <span>Go to Dashboard</span>
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -141,7 +141,7 @@ export default function LandingPage() {
                   </Link>
                   <button
                     onClick={() => navigate("/login")}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-md shadow-blue-500/25 transition-all hover:scale-[1.02]"
+                    className="inline-flex min-h-10 items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-[#1976D2] hover:bg-[#125AA0] shadow-sm transition-colors"
                   >
                     <span>Launch Console</span>
                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -156,31 +156,36 @@ export default function LandingPage() {
       </header>
 
       {/* ── Hero Section ── */}
-      <section className="relative overflow-hidden pt-12 pb-20 lg:pt-20 lg:pb-28">
+      <section className="relative overflow-hidden pt-14 pb-20 lg:pt-24 lg:pb-28">
         {/* Ambient atmospheric glows */}
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1100px] h-[550px] bg-gradient-to-b from-blue-100/70 via-indigo-50/40 to-transparent rounded-full blur-3xl pointer-events-none -z-10" />
         <div className="absolute top-1/4 -right-32 w-96 h-96 bg-blue-200/30 rounded-full blur-3xl pointer-events-none -z-10" />
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto">
+            <div aria-hidden="true" className="trust-orbit mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full border border-blue-100 bg-white shadow-sm">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1976D2] text-white shadow-sm">
+                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.6-4A12 12 0 0112 3a12 12 0 01-8.6 3A12 12 0 003 9c0 5.6 3.8 10.3 9 11.6C17.2 19.3 21 14.6 21 9c0-1-.1-2-.4-3z" />
+                </svg>
+              </div>
+            </div>
             {/* Pill Announcement */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-xs font-semibold shadow-xs mb-6 animate-fade-in">
-              <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse"></span>
-              <span>Next-Generation AI Voice-Cloning Fraud Defense</span>
-              <span className="text-blue-400">&bull;</span>
-              <span className="text-blue-900 font-bold">100% Heuristic Accuracy</span>
+            <div className="saas-kicker mb-6 animate-fade-in">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#1976D2]"></span>
+              <span>Voice-clone safety, explained</span>
             </div>
 
             {/* Master Headline */}
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-slate-900 tracking-tight leading-[1.15]">
+            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold text-[#102A43] tracking-[-0.045em] leading-[1.08]">
               Never Trust a Voice Alone.{" "}
-              <span className="bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 bg-clip-text text-transparent">
+              <span className="text-[#1976D2]">
                 Verify Before You Transfer.
               </span>
             </h1>
 
             {/* Subheading */}
-            <p className="mt-5 text-base sm:text-lg text-slate-600 leading-relaxed max-w-2xl mx-auto">
+            <p className="mt-6 text-base sm:text-lg text-[#486581] leading-relaxed max-w-2xl mx-auto">
               Generative AI can synthesize any family member or executive’s voice in under 3 seconds. TrustLine analyzes linguistic coercion, caller ID consistency, and financial urgency to stop voice-cloning fraud in real time.
             </p>
 
@@ -188,7 +193,7 @@ export default function LandingPage() {
             <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3.5">
               <button
                 onClick={() => navigate("/login")}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-700 hover:to-indigo-700 shadow-lg shadow-blue-500/30 transition-all hover:scale-[1.02] cursor-pointer"
+                className="w-full sm:w-auto inline-flex min-h-12 items-center justify-center gap-2 px-6 py-3.5 rounded-xl text-sm font-bold text-white bg-[#1976D2] hover:bg-[#125AA0] shadow-md shadow-blue-900/10 transition-colors cursor-pointer"
               >
                 <span>Assess a Suspicious Call Now</span>
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -272,7 +277,7 @@ export default function LandingPage() {
           </div>
 
           {/* Interactive Simulation Display Card */}
-          <div className="max-w-4xl mx-auto bg-slate-50 rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-xl shadow-slate-200/50">
+          <div className="lift-on-hover max-w-4xl mx-auto bg-[#F8FBFE] rounded-2xl border border-[#D9E2EC] p-6 sm:p-8 shadow-sm">
             {/* Top warning if mandatory */}
             {activeScenario.mandatoryWarning && (
               <div className="mb-6 p-4 rounded-2xl bg-red-50 border border-red-300 text-red-950 flex items-start gap-3.5">
