@@ -1,4 +1,4 @@
-import { useState, FormEvent } from "react";
+import { useState, useEffect, FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiClient } from "../api/client";
 
@@ -11,10 +11,11 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
-  if (apiClient.isAuthenticated()) {
-    navigate("/", { replace: true });
-    return null;
-  }
+  useEffect(() => {
+    if (apiClient.isAuthenticated()) {
+      navigate("/", { replace: true });
+    }
+  }, [navigate]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();

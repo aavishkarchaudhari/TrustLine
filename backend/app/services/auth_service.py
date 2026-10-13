@@ -28,9 +28,7 @@ async def register_user(
     normalized_email = email.lower().strip()
     existing = await user_repo.get_user_by_email(normalized_email)
     if existing is not None:
-        raise AuthError(
-            "An account with this email already exists.", status_code=409
-        )
+        raise AuthError("An account with this email already exists.", status_code=409)
 
     password_hash = hash_password(password)
     user = await user_repo.create_user(

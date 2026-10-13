@@ -4,7 +4,7 @@
 > Keep it short (target: under 200 lines). Update it at the end of every work session.
 > If this file and the code disagree, trust the code, then fix this file.
 
-**Last updated:** 2026-10-13 (project structure scaffolded; no implementation code yet)
+**Last updated:** 2026-10-13 (Phase 1 complete: auth endpoints, JWT, repository, rate limits, UI routing, full test suites passing)
 **Updated by:** Copilot SDK / VS Code
 
 ---
@@ -37,20 +37,20 @@
 
 ## 2. Current Status (update every session)
 
-- **Current phase:** Phase 0: Project setup
-- **Phase state:** In progress
-- **Last completed task:** Repo skeleton created to match the architecture plan
-- **In progress:** Directory scaffolding for backend, frontend, config, docs, and tests
+- **Current phase:** Phase 2: Contacts + Trust Graph
+- **Phase state:** Ready to start (Phase 1 completed)
+- **Last completed task:** Phase 1 complete: User registration, login, JWT issue/verify, `get_current_user` dependency, MongoDB user repository with unique index check, sliding-window rate limiters, React Router integration with ProtectedRoute, LoginPage, DashboardPage, and test suites passing.
+- **In progress:** Phase 2 (Contacts + Trust Graph)
 - **Blocked on:** nothing
-- **Working state:** Project structure matches the architecture plan; no app logic or business code has been added yet.
+- **Working state:** Backend API routes `/api/health` and `/api/auth/*` functional; frontend Router mounted with LoginPage & DashboardPage; pytest (13 tests), vitest (8 tests), typecheck, and build passing.
 
 ### Phase tracker
 
 | Phase | Name | Status | Notes |
 |---|---|---|---|
-| 0 | Setup | In progress | Directory scaffold created; no implementation code yet |
-| 1 | Auth | Not started | |
-| 2 | Contacts + Trust Graph | Not started | |
+| 0 | Setup | Done (tests pass) | Full stack running, import-lint & health tests pass, Vite proxy works |
+| 1 | Auth | Done (tests pass) | Auth routes mounted, JWT, repo, rate limit, React router, 13 backend & 8 frontend tests pass |
+| 2 | Contacts + Trust Graph | Not started | Contacts schema, CRUD, E.164 normalization, NetworkX graph |
 | 3 | Risk engine core | Not started | |
 | 4 | Request + Behavior analyzers | Not started | |
 | 5 | Assessment pipeline (transcript) | Not started | |
@@ -94,7 +94,8 @@ Record decisions that would be costly to rediscover. Format: `date | decision | 
 | 2026-10-13 | Risk engine isolated from web, DB, and models | Testable alone; supports ablation and baseline comparison |
 | 2026-10-13 | ASR and spoof detector sit behind interfaces with `FakeASR` / `NullDetector` | Tests and low-resource deploys run without heavy models |
 | 2026-10-13 | Build order: transcript pipeline first, audio at Phase 9 | Core works without models; audio added on solid base |
-| | | |
+| 2026-10-13 | Use `bcrypt` directly for password hashing | Avoids passlib 1.7.4 wrap-bug check crash with bcrypt >= 4.0 |
+| 2026-10-13 | Set `HTTPBearer(auto_error=False)` in `dependencies.py` | Returns 401 Unauthorized instead of default 403 on missing credentials per Rules.md |
 
 ---
 
@@ -113,52 +114,61 @@ Record decisions that would be costly to rediscover. Format: `date | decision | 
 
 ## 6. File Map (what exists and what it does)
 
-> Update as files are created. List only real files. Mark stubs with `(stub)`.
-
 ```text
 backend/app/
-  main.py                  (placeholder file created)  FastAPI app factory stub
-  config.py                (placeholder file created)  env settings stub
-  api/                     (created)  HTTP routes package
-  schemas/                 (created)  Pydantic model package
-  services/                (created)  orchestration + persistence package
-  core/
-    audio/                 (created)  ASR and spoof adapters
-    trust_graph/           (created)  graph and identity logic
-    analysis/              (created)  request and behavior analyzers
-    risk/                  (created)  scoring package
-    verification/          (created)  reassessment package
-  db/                      (created)  Mongo and repository package
-backend/config/            (created)  YAML config directory
-backend/tests/             (created)  test suite placeholder
-backend/evaluation/        (created)  evaluation placeholder
-frontend/src/              (created)  pages/, components/, api/, types/
-docs/                      (created)  project documentation folder
+  main.py                  FastAPI app factory mounting health and auth routers with lifespan
+  config.py                Pydantic Settings loaded from env (.env)
+  dependencies.py          Shared auth dependency get_current_user (JWT decode & validation)
+  api/
+    routes_health.py       GET /api/health endpoint
+    routes_auth.py         POST /api/auth/register, POST /api/auth/login, GET /api/auth/me
+  schemas/
+    user.py                UserRegister, UserLogin, TokenResponse, UserResponse
+  services/
+    auth_service.py        register_user, authenticate_user orchestration
+  db/
+    mongo.py               Async Motor connection lifecycle and get_database helper
+    repositories/
+      users.py             User persistence, queries, and index creation (user_id, email)
+  utils/
+    security.py            Direct bcrypt password hashing/verification and PyJWT helpers
+    rate_limit.py          InMemoryRateLimiter for login and registration
+backend/tests/
+  conftest.py              TestClient fixture with mock_db and rate limiter resets
+  unit/
+    test_health.py         Health route test cases
+    test_import_rules.py   Import-lint test verifying core/ remains framework-free
+  api/
+    test_auth.py           API tests for register, login, auth protection, rate limiting
+frontend/src/
+  main.tsx                 Mounts RouterProvider with router from routes.tsx
+  routes.tsx               Browser router configuring /login and protected / (DashboardPage)
+  api/
+    client.ts              Typed ApiClient with JWT management and fetch wrapper
+  components/
+    ProtectedRoute.tsx     Route guard checking apiClient.isAuthenticated()
+  pages/
+    LoginPage.tsx          Sign In and Create Account form with mode toggle
+    LoginPage.test.tsx     Unit & integration tests for LoginPage and ProtectedRoute
+    DashboardPage.tsx      Protected dashboard showing user profile, health, and actions
+  types/
+    index.ts               TypeScript models matching backend schemas
 ```
-
-**Which files to attach for common tasks**
-
-| Task | Attach |
-|---|---|
-| Change a scoring rule | `core/risk/rules.py`, `engine.py`, `config/risk_weights.yaml`, matching test |
-| Add a phrase pattern | `config/patterns.yaml`, `core/analysis/request_analyzer.py`, its test |
-| Change contact matching | `core/trust_graph/identity_check.py`, `phone.py`, its test |
-| Add an endpoint | the route file, matching schema, service, and `Architecture.md` section 7 |
-| Change a result screen | the page, relevant components, `types/`, `api/assessments.ts` |
 
 ---
 
-## 7. How to Run (fill in once it works)
+## 7. How to Run
 
 ```text
-Start backend + MongoDB:   (not set up yet)
-Start frontend:            (not set up yet)
-Run all tests:             (not set up yet)
-Run import-lint test:      (not set up yet)
-Run evaluation:            (not set up yet)
+Start backend + MongoDB:   uvicorn app.main:create_app --factory --reload --port 8000
+Start frontend:            npm run dev (in frontend/, serves on port 5173)
+Run backend tests:         pytest (in backend/)
+Run frontend tests:        npm test (in frontend/)
+Run typecheck & build:     npm run typecheck && npm run build (in frontend/)
+Run import-lint test:      pytest tests/unit/test_import_rules.py (in backend/)
 ```
 
-**Environment variables:** see `.env.example` (once created). Never commit real secrets.
+**Environment variables:** see `.env.example`. Never commit real secrets.
 
 ---
 
@@ -166,23 +176,19 @@ Run evaluation:            (not set up yet)
 
 | ID | Description | Where | Phase to fix |
 |---|---|---|---|
-| | (none yet) | | |
-
-Examples of what to record: functions returning placeholder values, rules without tests, patterns that miss Hinglish phrasing, Whisper model too heavy for the free tier.
+| TD-1 | In-memory rate limiter is per-process only | `backend/app/utils/rate_limit.py` | Phase 12 (Redis if multi-worker) |
 
 ---
 
 ## 9. Next Steps (the AI should start here)
 
-1. Phase 0: create the repo structure from `Architecture.md`, FastAPI health endpoint, Vite frontend that calls it, docker-compose with MongoDB, pytest, and the import-lint test.
-2. Then follow `Phases.md` in order. Do not skip ahead.
-
-**Open questions for the team**
-
-- Languages beyond English (Hindi, Marathi, Hinglish) for the MVP?
-- Real ASR in the demo, or transcript fallback?
-- Include the spoof detector, and do we have data to evaluate it honestly?
-- How will consented or synthetic test audio be produced?
+1. **Phase 2: Trusted Contacts and Trust Graph**
+   - Create contact schema and repository (scoped strictly by `user_id`).
+   - Implement CRUD endpoints: `POST/GET/PATCH/DELETE /api/contacts`.
+   - Implement E.164 phone normalization in `core/trust_graph/phone.py`.
+   - Build NetworkX graph representation in `core/trust_graph/graph.py`.
+   - Implement `check_identity()` signal provider in `core/trust_graph/identity_check.py`.
+   - Build frontend Contacts page (`ContactsPage.tsx`, `ContactForm.tsx`).
 
 ---
 
@@ -204,26 +210,3 @@ Before writing code, give a short plan and wait for my approval.
 At the end, give me the exact edits to make to Memory.md
 (status, decisions, file map, known issues, next steps).
 ```
-
----
-
-## 11. End-of-Session Checklist
-
-- [ ] Tests pass (or failures are listed in Section 8).
-- [ ] Section 2 status and phase tracker updated.
-- [ ] New files added to the File Map (Section 6); stubs marked.
-- [ ] New decisions appended to Section 4 with reasons.
-- [ ] Run commands in Section 7 still accurate.
-- [ ] Known issues updated; Next Steps (Section 9) rewritten for the next session.
-- [ ] "Last updated" line at the top changed.
-- [ ] Memory.md committed together with the code.
-
----
-
-## 12. Size Discipline (keeps token cost low)
-
-- Keep this file under about 200 lines. When a section grows, compress it.
-- Decisions Log: merge or delete entries that no longer affect the code.
-- File Map: one line per file; drop details the code already makes obvious.
-- Move long explanations into `docs/` and link to them here.
-- Never store secrets, real phone numbers, transcripts, or user data in this file.
