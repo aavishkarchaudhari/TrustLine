@@ -80,24 +80,72 @@ export interface UncertaintyInfo {
   extraction_confidence: number | null;  // 0.0-1.0 or null if not run
 }
 
+export interface ContributionItem {
+  rule_id?: string;
+  group?: string;
+  points: number;
+  reason_code: string;
+  reason_text: string;
+}
+
+export interface VoiceModelMetric {
+  model: string;
+  output_0_score_percent?: number;
+  output_1_score_percent?: number;
+  favored_output?: number;
+  prediction?: string;
+  confidence?: number;
+}
+
+export interface VoiceAnalysisData {
+  success: boolean;
+  status: string;
+  analyzed?: boolean;
+  spoof_score?: number | null;
+  request_id?: string | null;
+  call_duration_seconds?: number | null;
+  voice_analysis_result?: string | null;
+  models_agree?: boolean | null;
+  favored_output?: number | null;
+  average_model_score_percent?: number | null;
+  score_label?: string | null;
+  models?: VoiceModelMetric[];
+  summary?: any;
+  dhwani?: any;
+  aasist?: any;
+  scam_content_analysis?: {
+    status?: string;
+    message?: string;
+  } | null;
+  recommended_action?: string | null;
+  interpretation_note?: string | null;
+  error_message?: string | null;
+}
+
 /** Full assessment result returned from backend */
 export interface AssessmentResponse {
   assessment_id: string;
   user_id: string;
-  reported_caller_number: string;
-  claimed_identity: string;
+  reported_caller_number?: string | null;
+  claimed_identity?: string | null;
   channel: Channel;
-  call_timestamp: string | null;
-  metadata_source: string;          // "user_entered" for MVP
+  call_timestamp?: string | null;
+  metadata_source: string;          // "user_entered", "audio_upload", etc.
   risk_score: number;               // 0–100 (never called "fraud probability")
   risk_level: RiskLevel;
   mandatory_warning: boolean;       // true if OTP/PIN/password requested
-  reasons: RiskReason[];
+  reasons?: RiskReason[];
+  contributions?: ContributionItem[];
+  group_scores?: Record<string, number>;
+  uncapped_group_scores?: Record<string, number>;
   missing_data: string[];           // e.g. ["spoof_analysis_not_run"]
-  uncertainty: UncertaintyInfo | null;
+  uncertainty?: UncertaintyInfo | null;
   recommended_action: string;
-  limitations: string;              // standing limitation notice text
-  transcript: string | null;        // only if consent_to_store_transcript=true
+  verification_steps?: string[];
+  limitations?: string;              // standing limitation notice text
+  limitations_notice?: string;
+  voice_analysis?: VoiceAnalysisData | null;
+  transcript?: string | null;        // only if consent_to_store_transcript=true
   created_at: string;
 }
 

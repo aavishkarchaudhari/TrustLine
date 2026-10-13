@@ -8,9 +8,9 @@ Enforces:
 - Object-Level Authorization (FR-AC-2): All operations strictly scoped to authenticated user_id.
 """
 
+import uuid
 from datetime import datetime, timezone
 from typing import Any
-import uuid
 
 from app.core.analysis.behavior_analyzer import BehaviorAnalyzer
 from app.core.analysis.request_analyzer import RequestAnalyzer
@@ -23,9 +23,8 @@ from app.schemas.assessment import (
     AssessmentCreateRequest,
     AssessmentListItemResponse,
     AssessmentResponse,
-    ContributionSchema,
-    SafetyOverrideSchema,
 )
+from app.services.voice_analysis_service import VoiceAnalysisResult
 
 
 class AssessmentService:
@@ -37,7 +36,10 @@ class AssessmentService:
         self.risk_engine = RiskEngine()
 
     async def create_assessment(
-        self, user_id: str, request_data: AssessmentCreateRequest
+        self,
+        user_id: str,
+        request_data: AssessmentCreateRequest,
+        voice_result: VoiceAnalysisResult | None = None,
     ) -> AssessmentResponse:
         """Create and persist a new fraud risk assessment."""
         # 1. Load user's trusted contacts
@@ -87,15 +89,30 @@ class AssessmentService:
         if not has_claimed_identity:
             missing_items.append("No claimed caller identity provided")
         if req_result.amount_is_uncertain:
-            missing_items.append("Extracted monetary amount is approximate or uncertain")
-
-        number_unknown = (
-            not has_reported_number
-            or (
-                not identity_signals.number_matches_saved_contact
-                and not identity_signals.number_matches_other_contact
+            missing_items.append(
+                "Extracted monetary amount is approximate or uncertain"
             )
+
+        number_unknown = not has_reported_number or (
+            not identity_signals.number_matches_saved_contact
+            and not identity_signals.number_matches_other_contact
         )
+
+        # Process voice analysis evidence if provided
+        voice_analyzed = False
+        spoof_score: float | None = None
+        voice_doc_data: dict[str, Any] | None = None
+
+        if voice_result is not None:
+            voice_doc_data = voice_result.to_dict()
+            if voice_result.success and voice_result.analyzed:
+                voice_analyzed = True
+                spoof_score = voice_result.spoof_score
+            elif not voice_result.success:
+                reason = voice_result.error_message or f"status {voice_result.status}"
+                missing_items.append(
+                    f"Voice authenticity analysis unavailable ({reason})"
+                )
 
         signals = Signals(
             number_matches_saved_contact=identity_signals.number_matches_saved_contact,
@@ -124,8 +141,8 @@ class AssessmentService:
             secrecy_detected=req_result.secrecy.detected,
             threatening_language_detected=req_result.threatening.detected,
             unusual_time=beh_result.unusual_time,
-            voice_analyzed=False,
-            spoof_score=None,
+            voice_analyzed=voice_analyzed,
+            spoof_score=spoof_score,
             missing_data_items=missing_items,
         )
 
@@ -158,6 +175,14 @@ class AssessmentService:
                 }
                 for c in risk_result.contributions
             ],
+            "reasons": [
+                {
+                    "code": c.reason_code,
+                    "points": c.points,
+                    "text": c.reason_text,
+                }
+                for c in risk_result.contributions
+            ],
             "group_scores": risk_result.group_scores,
             "uncapped_group_scores": risk_result.uncapped_group_scores,
             "missing_data": risk_result.missing_data,
@@ -174,6 +199,7 @@ class AssessmentService:
             "recommended_action": risk_result.recommended_action,
             "verification_steps": risk_result.verification_steps,
             "limitations_notice": risk_result.limitations_notice,
+            "limitations": risk_result.limitations_notice,
             "reported_caller_number": request_data.reported_caller_number,
             "claimed_identity": request_data.claimed_identity,
             "channel": request_data.channel,
@@ -181,6 +207,7 @@ class AssessmentService:
             "metadata_source": request_data.metadata_source,
             "consent_to_store_transcript": request_data.consent_to_store_transcript,
             "transcript": stored_transcript,
+            "voice_analysis": voice_doc_data,
         }
 
         # 9. Persist to MongoDB
@@ -196,6 +223,17 @@ class AssessmentService:
         doc = await assessment_repo.get_by_id(assessment_id, user_id)
         if not doc:
             return None
+        if "reasons" not in doc and "contributions" in doc:
+            doc["reasons"] = [
+                {
+                    "code": c.get("reason_code", ""),
+                    "points": c.get("points", 0),
+                    "text": c.get("reason_text", ""),
+                }
+                for c in doc["contributions"]
+            ]
+        if "limitations" not in doc:
+            doc["limitations"] = doc.get("limitations_notice", "")
         return AssessmentResponse(**doc)
 
     async def list_assessments(

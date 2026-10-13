@@ -4,7 +4,7 @@
 > Keep it short (target: under 200 lines). Update it at the end of every work session.
 > If this file and the code disagree, trust the code, then fix this file.
 
-**Last updated:** 2026-10-13 (Phase 5 complete: assessment pipeline, schemas, repository, service orchestration, REST endpoints, ASR interface, PRD Scenarios 1-5, privacy consent enforcement, 103 backend tests passing)
+**Last updated:** 2026-10-13 (Phase 10 complete: Colab voice-analysis API integration with Dhwani & AASIST evidence ingestion, health check, graceful degradation, 119 backend tests passing)
 **Updated by:** Copilot SDK / VS Code
 
 ---
@@ -37,12 +37,12 @@
 
 ## 2. Current Status (update every session)
 
-- **Current phase:** Phase 6: Assessment UI
-- **Phase state:** Ready to start (Phases 0, 1, 2, 3, 4, 5 completed)
-- **Last completed task:** Phase 5 complete: Assessment Pipeline (`core/audio/asr.py`, `schemas/assessment.py`, `db/repositories/assessments.py`, `services/assessment_service.py`, `api/routes_assessments.py`, `tests/api/test_assessments.py`, 103 backend tests passing).
-- **In progress:** Phase 6 (Assessment UI)
+- **Current phase:** Phase 7: Verification and Reassessment
+- **Phase state:** Ready to start (Phases 0, 1, 2, 3, 4, 5, 6, 9, 10 completed)
+- **Last completed task:** Verified live Google Colab integration end-to-end with status 200 OK; ingested both raw logit summary and Call Safety Report formats with automatic softmax derivation; 120 backend tests passing, frontend built and passing.
+- **In progress:** Phase 7 (Verification + Reassessment)
 - **Blocked on:** nothing
-- **Working state:** Backend API routes `/api/health`, `/api/auth/*`, `/api/contacts/*`, and `/api/assessments/*` functional; Trust Graph, Risk Engine, Analyzers, and Assessment Pipeline operational; 103 backend tests pass.
+- **Working state:** Full stack functional and live; Landing page, Auth, Contacts registry, Assessment input (transcript + audio upload), Voice analysis (Dhwani & AASIST live via Colab API with 200 OK), and Result report screens operational; 120 backend tests pass.
 
 ### Phase tracker
 
@@ -54,13 +54,14 @@
 | 3 | Risk engine core | Done (tests pass) | Scoring rules, caps, clamping, overrides, YAML weights, recommendations, docs |
 | 4 | Request + Behavior analyzers | Done (tests pass) | Amount parsing (INR/Hinglish), regex patterns, negations, baseline provenance |
 | 5 | Assessment pipeline (transcript) | Done (tests pass) | End-to-end API: input in, scored result out, consent & authorization enforced |
-| 6 | Assessment UI | Not started | |
+| 6 | Assessment UI | Done (tests pass) | Landing, NewAssessment form, Result report, Gauge, Overrides, live on :5173 |
 | 7 | Verification + Reassessment | Not started | |
 | 8 | Dashboard, History, Privacy | Not started | |
-| 9 | Audio + ASR | Not started | |
-| 10 | Spoof detection (optional) | Not started | |
+| 9 | Audio + ASR | Done (tests pass) | Audio upload endpoint POST /api/assessments/audio with Whisper integration |
+| 10 | Spoof detection (optional) | Done (tests pass) | Colab-hosted TrustLine voice API integration with Dhwani & AASIST evidence ingestion |
 | 11 | Evaluation | Not started | |
 | 12 | Deployment + Demo | Not started | |
+
 
 Status values: `Not started` | `In progress` | `Done (tests pass)` | `Skipped`.
 
@@ -101,6 +102,8 @@ Record decisions that would be costly to rediscover. Format: `date | decision | 
 | 2026-10-13 | Assessment endpoints scoped strictly by user_id returning 404 for non-owned items | Enforces Object-Level Authorization (FR-AC-2) |
 | 2026-10-13 | ASRProvider and FakeASR decoupled in core/audio/asr.py without heavy dependencies | Prepares Phase 9 audio pipeline without blocking test suites |
 | 2026-10-13 | POST /api/assessments/audio implemented with OpenAI Whisper-1 integration and raw audio discarding | Enforces privacy by default (FR-PV-2); raw audio discarded immediately after transcription |
+| 2026-10-13 | Integrate Colab-hosted voice API via VoiceAnalysisService without hardcoded secrets | Feeds Dhwani & AASIST evidence into RiskEngine (cap 10); strips Colab CSV paths; handles timeouts/outages gracefully (0 pts penalty) |
+| 2026-10-13 | Ingest Colab Call Safety Report structure & respect Output 0 calibration constraint | Displays Dhwani/AASIST percentages & call duration in UI; avoids fabricating deepfake verdict when output classes are uncalibrated (Requirement 6, Rule P5) |
 
 ---
 
@@ -125,10 +128,10 @@ backend/app/
   config.py                Pydantic Settings loaded from env (.env)
   dependencies.py          Shared auth dependency get_current_user (JWT decode & validation)
   api/
-    routes_health.py       GET /api/health endpoint
+    routes_health.py       GET /api/health and /api/health/voice endpoints
     routes_auth.py         POST /api/auth/register, POST /api/auth/login, GET /api/auth/me
     routes_contacts.py     POST/GET/PATCH/DELETE /api/contacts, POST /api/contacts/check-identity
-    routes_assessments.py  POST/GET/DELETE /api/assessments with consent and authorization
+    routes_assessments.py  POST/GET/DELETE /api/assessments and /api/assessments/audio
   schemas/
     user.py                UserRegister, UserLogin, TokenResponse, UserResponse
     contact.py             ContactCreate, ContactUpdate, ContactResponse, IdentityCheckRequest
@@ -137,6 +140,7 @@ backend/app/
     auth_service.py        register_user, authenticate_user orchestration
     contact_service.py     Contacts management and identity evaluation
     assessment_service.py  create_assessment orchestration connecting graph, analyzers, and engine
+    voice_analysis_service.py Client communicating with Colab-hosted Dhwani/AASIST API
   core/
     trust_graph/           NetworkX graph, phone normalization, identity check
     risk/                  RiskEngine, rules, models, recommendations
@@ -220,11 +224,12 @@ Run import-lint test:      pytest tests/unit/test_import_rules.py (in backend/)
 
 ## 9. Next Steps (the AI should start here)
 
-1. **Phase 6: Assessment UI**
-   - New Assessment page: transcript paste, reported number, claimed identity, channel, timestamp, consent checkbox (`frontend/src/pages/NewAssessmentPage.tsx`).
-   - Assessment Result page components: `RiskBadge`, `RiskScoreGauge`, `ReasonList`, `UncertaintyPanel`, `RecommendedAction`, `MandatoryWarningBanner`, `LimitationNotice` (`frontend/src/pages/AssessmentResultPage.tsx`, `components/*`).
-   - API client integration for `/api/assessments` (`frontend/src/api/assessments.ts`, `frontend/src/types/index.ts`).
-   - Router updates and accessibility pass.
+1. **Phase 7: Verification and Reassessment**
+   - Backend endpoint `POST /api/assessments/{id}/verification` to record verification outcomes (`succeeded`, `failed`, `inconclusive`) with method (`callback_saved_number`, `second_contact`, `official_bank_channel`).
+   - Reassessment scoring engine in `core/risk/` that recalculates risk score upon verification.
+   - Verification event persistence and history tracking in MongoDB repository.
+   - Enforcement of persistence rule: OTP / PIN mandatory warning banner persists unconditionally even if verification succeeded.
+   - Connect frontend `AssessmentResultPage.tsx` verification flow to the real backend verification endpoint.
 
 ---
 

@@ -7,7 +7,6 @@ Covers:
 - Input validation and honest scoring guarantees.
 """
 
-import pytest
 
 
 def _get_auth_headers(client, email="test_user@example.com"):
@@ -221,7 +220,9 @@ def test_scenario_4_caller_number_matches_different_contact(client):
     reason_codes = [c["reason_code"] for c in result["contributions"]]
     assert "REL_NUMBER_MATCHES_OTHER_CONTACT" in reason_codes
     other_contrib = next(
-        c for c in result["contributions"] if c["reason_code"] == "REL_NUMBER_MATCHES_OTHER_CONTACT"
+        c
+        for c in result["contributions"]
+        if c["reason_code"] == "REL_NUMBER_MATCHES_OTHER_CONTACT"
     )
     assert other_contrib["points"] == 25
 
@@ -250,7 +251,9 @@ def test_scenario_5_no_contacts_honest_score(client):
     reason_codes = [c["reason_code"] for c in result["contributions"]]
     if "REL_INSUFFICIENT_CONTACT_DATA" in reason_codes:
         insuf_contrib = next(
-            c for c in result["contributions"] if c["reason_code"] == "REL_INSUFFICIENT_CONTACT_DATA"
+            c
+            for c in result["contributions"]
+            if c["reason_code"] == "REL_INSUFFICIENT_CONTACT_DATA"
         )
         assert insuf_contrib["points"] == 0
 
@@ -277,7 +280,11 @@ def test_privacy_consent_false_omits_transcript(client, mock_db):
 
     # Verify directly in database collection
     db_doc = next(
-        (d for d in mock_db.assessments.docs if d.get("assessment_id") == assessment_id),
+        (
+            d
+            for d in mock_db.assessments.docs
+            if d.get("assessment_id") == assessment_id
+        ),
         None,
     )
     assert db_doc is not None
@@ -304,7 +311,11 @@ def test_privacy_consent_true_stores_transcript(client, mock_db):
     assessment_id = data["assessment_id"]
 
     db_doc = next(
-        (d for d in mock_db.assessments.docs if d.get("assessment_id") == assessment_id),
+        (
+            d
+            for d in mock_db.assessments.docs
+            if d.get("assessment_id") == assessment_id
+        ),
         None,
     )
     assert db_doc is not None
@@ -359,14 +370,18 @@ def test_list_and_get_single_and_delete_assessment(client):
 def test_get_nonexistent_assessment_returns_404(client):
     """Querying a non-existent assessment returns 404."""
     headers = _get_auth_headers(client, "nonexistent@example.com")
-    res = client.get("/api/assessments/00000000-0000-0000-0000-000000000000", headers=headers)
+    res = client.get(
+        "/api/assessments/00000000-0000-0000-0000-000000000000", headers=headers
+    )
     assert res.status_code == 404
 
 
 def test_delete_nonexistent_assessment_returns_404(client):
     """Deleting a non-existent assessment returns 404."""
     headers = _get_auth_headers(client, "del_nonexistent@example.com")
-    res = client.delete("/api/assessments/00000000-0000-0000-0000-000000000000", headers=headers)
+    res = client.delete(
+        "/api/assessments/00000000-0000-0000-0000-000000000000", headers=headers
+    )
     assert res.status_code == 404
 
 
@@ -385,6 +400,7 @@ def test_create_assessment_from_audio_success(client):
 
     # Patch get_asr_provider to return FakeASR with test transcript
     from unittest.mock import patch
+
     from app.core.audio.asr import FakeASR
 
     test_transcript = "Hello, please transfer the money to my account immediately."
@@ -425,3 +441,105 @@ def test_create_assessment_from_audio_empty_file(client):
     assert res.status_code == 400
     assert "empty" in res.json()["detail"].lower()
 
+
+def test_create_assessment_from_audio_with_voice_spoof_detection(client):
+    """Voice spoof detection contributes to voice group score and is stored in response."""
+    from unittest.mock import AsyncMock, patch
+
+    from app.core.audio.asr import FakeASR
+    from app.services.voice_analysis_service import VoiceAnalysisResult
+
+    headers = _get_auth_headers(client, "voice_spoof@example.com")
+    files = {"file": ("recording.wav", b"FAKE-WAV-HEADER-DATA", "audio/wav")}
+    data = {
+        "channel": "cellular_call",
+        "consent_to_store_transcript": "false",
+    }
+
+    fake_asr = FakeASR(canned_text="Hello, this is your bank.")
+    mock_voice = VoiceAnalysisResult(
+        success=True,
+        status="success",
+        analyzed=True,
+        spoof_score=0.9,
+        summary={"spoof_detected": True, "spoof_score": 0.9},
+        dhwani={"prediction": "spoof", "confidence": 0.88},
+        aasist={"prediction": "spoof", "confidence": 0.92},
+        interpretation_note="Anomalous phase artifacts detected",
+    )
+
+    with (
+        patch("app.api.routes_assessments.get_asr_provider", return_value=fake_asr),
+        patch(
+            "app.api.routes_assessments.voice_analysis_service.analyze_voice",
+            new_callable=AsyncMock,
+        ) as mock_analyze,
+    ):
+        mock_analyze.return_value = mock_voice
+
+        res = client.post(
+            "/api/assessments/audio",
+            files=files,
+            data=data,
+            headers=headers,
+        )
+
+    assert res.status_code == 201
+    result = res.json()
+    assert result["group_scores"]["voice"] > 0
+    assert "VOICE_SPOOF_SIGNAL" in [c["reason_code"] for c in result["contributions"]]
+    assert result["voice_analysis"] is not None
+    assert result["voice_analysis"]["spoof_score"] == 0.9
+    assert result["voice_analysis"]["analyzed"] is True
+
+
+def test_create_assessment_from_audio_with_voice_service_failure_graceful_partial(
+    client,
+):
+    """When remote voice analysis fails (timeout/unreachable), assessment succeeds partially with 0 voice points."""
+    from unittest.mock import AsyncMock, patch
+
+    from app.core.audio.asr import FakeASR
+    from app.services.voice_analysis_service import VoiceAnalysisResult
+
+    headers = _get_auth_headers(client, "voice_fail@example.com")
+    files = {"file": ("recording.wav", b"FAKE-WAV-DATA", "audio/wav")}
+    data = {
+        "channel": "cellular_call",
+        "consent_to_store_transcript": "false",
+    }
+
+    fake_asr = FakeASR(canned_text="Good morning, checking in on the report.")
+    mock_failed_voice = VoiceAnalysisResult(
+        success=False,
+        status="timeout",
+        analyzed=False,
+        spoof_score=None,
+        error_message="Voice analysis request timed out after 45.0s.",
+    )
+
+    with (
+        patch("app.api.routes_assessments.get_asr_provider", return_value=fake_asr),
+        patch(
+            "app.api.routes_assessments.voice_analysis_service.analyze_voice",
+            new_callable=AsyncMock,
+        ) as mock_analyze,
+    ):
+        mock_analyze.return_value = mock_failed_voice
+
+        res = client.post(
+            "/api/assessments/audio",
+            files=files,
+            data=data,
+            headers=headers,
+        )
+
+    assert res.status_code == 201
+    result = res.json()
+    # Missing data explicitly explains unavailable voice evidence
+    assert any(
+        "Voice authenticity analysis unavailable" in m for m in result["missing_data"]
+    )
+    # Voice group score must be 0 (no penalty for unavailable evidence, Rule P5)
+    assert result["group_scores"]["voice"] == 0
+    assert result["voice_analysis"]["status"] == "timeout"

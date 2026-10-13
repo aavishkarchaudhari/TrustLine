@@ -15,7 +15,9 @@ from pydantic import BaseModel, Field
 class AssessmentCreateRequest(BaseModel):
     """Payload to request an explainable fraud risk assessment."""
 
-    transcript: str = Field(..., min_length=1, description="Transcript text of interaction")
+    transcript: str = Field(
+        ..., min_length=1, description="Transcript text of interaction"
+    )
     reported_caller_number: str | None = Field(
         default=None,
         description="Reported phone number of caller (e.g. +919876543210)",
@@ -52,6 +54,14 @@ class ContributionSchema(BaseModel):
     reason_text: str
 
 
+class ReasonSchema(BaseModel):
+    """Client-facing reason item mirroring contributions for frontend compatibility."""
+
+    code: str
+    points: int
+    text: str
+
+
 class SafetyOverrideSchema(BaseModel):
     """Safety override triggered by critical requests (e.g. OTP, PIN)."""
 
@@ -70,6 +80,7 @@ class AssessmentResponse(BaseModel):
     risk_score: int = Field(..., ge=0, le=100)
     risk_level: str
     contributions: list[ContributionSchema] = Field(default_factory=list)
+    reasons: list[ReasonSchema] = Field(default_factory=list)
     group_scores: dict[str, int] = Field(default_factory=dict)
     uncapped_group_scores: dict[str, int] = Field(default_factory=dict)
     missing_data: list[str] = Field(default_factory=list)
@@ -78,6 +89,7 @@ class AssessmentResponse(BaseModel):
     recommended_action: str
     verification_steps: list[str] = Field(default_factory=list)
     limitations_notice: str
+    limitations: str = ""
     reported_caller_number: str | None = None
     claimed_identity: str | None = None
     channel: str = "cellular_call"
@@ -86,7 +98,11 @@ class AssessmentResponse(BaseModel):
     consent_to_store_transcript: bool = False
     transcript: str | None = Field(
         default=None,
-        description="Returned only if consent_to_store_transcript was True; otherwise None",
+        description="Returned only if consent was True; otherwise None",
+    )
+    voice_analysis: dict[str, Any] | None = Field(
+        default=None,
+        description="Preserved raw model outputs and provenance from voice API",
     )
 
 

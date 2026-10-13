@@ -31,6 +31,7 @@ from app.schemas.assessment import (
     AssessmentResponse,
 )
 from app.services.assessment_service import AssessmentService
+from app.services.voice_analysis_service import voice_analysis_service
 
 router = APIRouter(prefix="/assessments", tags=["Assessments"])
 assessment_service = AssessmentService()
@@ -57,7 +58,9 @@ async def create_assessment(
     status_code=status.HTTP_201_CREATED,
 )
 async def create_assessment_from_audio(
-    file: UploadFile = File(..., description="Audio file recording (.mp3, .wav, .m4a, .ogg, etc.)"),
+    file: UploadFile = File(
+        ..., description="Audio file recording (.mp3, .wav, .m4a, .ogg, etc.)"
+    ),
     reported_caller_number: str | None = Form(default=None),
     claimed_identity: str | None = Form(default=None),
     channel: str = Form(default="cellular_call"),
@@ -112,7 +115,13 @@ async def create_assessment_from_audio(
             detail="Could not extract intelligible speech from the audio file.",
         )
 
-    # 4. Feed transcript into unified assessment pipeline
+    # 4. Analyze voice authenticity via Colab voice-analysis service
+    voice_result = await voice_analysis_service.analyze_voice(
+        audio_bytes=audio_bytes,
+        filename=file.filename or "recording.mp3",
+    )
+
+    # 5. Feed transcript and voice analysis evidence into unified assessment pipeline
     req_data = AssessmentCreateRequest(
         transcript=transcript_result.text,
         reported_caller_number=reported_caller_number,
@@ -126,10 +135,13 @@ async def create_assessment_from_audio(
     return await assessment_service.create_assessment(
         user_id=current_user["user_id"],
         request_data=req_data,
+        voice_result=voice_result,
     )
 
 
-@router.get("", response_model=list[AssessmentListItemResponse], status_code=status.HTTP_200_OK)
+@router.get(
+    "", response_model=list[AssessmentListItemResponse], status_code=status.HTTP_200_OK
+)
 async def list_assessments(
     limit: int = Query(default=50, ge=1, le=100),
     skip: int = Query(default=0, ge=0),
@@ -143,7 +155,11 @@ async def list_assessments(
     )
 
 
-@router.get("/{assessment_id}", response_model=AssessmentResponse, status_code=status.HTTP_200_OK)
+@router.get(
+    "/{assessment_id}",
+    response_model=AssessmentResponse,
+    status_code=status.HTTP_200_OK,
+)
 async def get_assessment(
     assessment_id: str,
     current_user: dict[str, Any] = Depends(get_current_user),

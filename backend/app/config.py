@@ -20,7 +20,13 @@ class Settings(BaseSettings):
     openai_api_key: str | None = None
     openai_whisper_model: str = "whisper-1"
 
-    model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
+    # TrustLine Colab Voice-Analysis API
+    trustline_api_url: str | None = None
+    trustline_health_url: str | None = None
+    trustline_analyze_url: str | None = None
+    trustline_api_key: str | None = None
+
+    model_config = {"env_file": ".env", "env_file_encoding": "utf-8", "extra": "ignore"}
 
 
 @lru_cache
