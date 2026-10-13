@@ -67,3 +67,46 @@ def test_user_cannot_access_another_users_contacts(client):
     get_res_a = client.get(f"/api/contacts/{contact_id}", headers=headers_a)
     assert get_res_a.status_code == 200
     assert get_res_a.json()["display_name"] == "Alice Secret Contact"
+
+
+def test_user_cannot_access_another_users_assessments(client):
+    """User B cannot view or delete assessments owned by User A (FR-AC-2)."""
+    token_a = _get_token(client, "alice_assess@example.com")
+    token_b = _get_token(client, "bob_assess@example.com")
+
+    headers_a = {"Authorization": f"Bearer {token_a}"}
+    headers_b = {"Authorization": f"Bearer {token_b}"}
+
+    # User A creates an assessment
+    create_res = client.post(
+        "/api/assessments",
+        json={
+            "transcript": "Hello, this is an assessment test for Alice.",
+            "reported_caller_number": "+919876543210",
+            "claimed_identity": "Alice Friend",
+            "consent_to_store_transcript": True,
+        },
+        headers=headers_a,
+    )
+    assert create_res.status_code == 201
+    assessment_id = create_res.json()["assessment_id"]
+
+    # User B lists assessments — must not see Alice's assessment
+    list_res_b = client.get("/api/assessments", headers=headers_b)
+    assert list_res_b.status_code == 200
+    b_items = list_res_b.json()
+    assert all(item["assessment_id"] != assessment_id for item in b_items)
+
+    # User B attempts to GET Alice's assessment — returns 404
+    get_res_b = client.get(f"/api/assessments/{assessment_id}", headers=headers_b)
+    assert get_res_b.status_code == 404
+
+    # User B attempts to DELETE Alice's assessment — returns 404
+    del_res_b = client.delete(f"/api/assessments/{assessment_id}", headers=headers_b)
+    assert del_res_b.status_code == 404
+
+    # Alice verifies her assessment is still accessible
+    get_res_a = client.get(f"/api/assessments/{assessment_id}", headers=headers_a)
+    assert get_res_a.status_code == 200
+    assert get_res_a.json()["assessment_id"] == assessment_id
+

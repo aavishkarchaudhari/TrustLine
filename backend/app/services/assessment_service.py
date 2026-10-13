@@ -1,0 +1,224 @@
+"""Assessment orchestration service.
+
+Enforces:
+- Rule P10 & FR-RE-5: All scoring logic remains strictly inside core/risk/;
+  AssessmentService only orchestrates and persists.
+- Privacy by Default (Rule 10 & FR-PV-3): Raw transcripts are never stored unless
+  consent_to_store_transcript is True.
+- Object-Level Authorization (FR-AC-2): All operations strictly scoped to authenticated user_id.
+"""
+
+from datetime import datetime, timezone
+from typing import Any
+import uuid
+
+from app.core.analysis.behavior_analyzer import BehaviorAnalyzer
+from app.core.analysis.request_analyzer import RequestAnalyzer
+from app.core.risk.engine import RiskEngine
+from app.core.risk.models import Signals
+from app.core.trust_graph.identity_check import check_identity
+from app.db.repositories import assessments as assessment_repo
+from app.db.repositories import contacts as contacts_repo
+from app.schemas.assessment import (
+    AssessmentCreateRequest,
+    AssessmentListItemResponse,
+    AssessmentResponse,
+    ContributionSchema,
+    SafetyOverrideSchema,
+)
+
+
+class AssessmentService:
+    """Orchestrates end-to-end fraud assessment for an interaction."""
+
+    def __init__(self) -> None:
+        self.request_analyzer = RequestAnalyzer()
+        self.behavior_analyzer = BehaviorAnalyzer()
+        self.risk_engine = RiskEngine()
+
+    async def create_assessment(
+        self, user_id: str, request_data: AssessmentCreateRequest
+    ) -> AssessmentResponse:
+        """Create and persist a new fraud risk assessment."""
+        # 1. Load user's trusted contacts
+        contacts = await contacts_repo.list_contacts(user_id)
+
+        # 2. Check identity against trusted contacts
+        identity_signals = check_identity(
+            contacts=contacts,
+            reported_number=request_data.reported_caller_number,
+            claimed_identity=request_data.claimed_identity,
+            channel=request_data.channel,
+            metadata_source=request_data.metadata_source,
+        )
+
+        # 3. Analyze transcript text for request signals
+        req_result = self.request_analyzer.analyze(request_data.transcript)
+
+        # 4. Analyze contextual behavior and anomalies
+        has_contacts = len(contacts) > 0 and not identity_signals.insufficient_data
+        has_claimed_identity = bool(
+            request_data.claimed_identity and request_data.claimed_identity.strip()
+        )
+        has_reported_number = bool(
+            request_data.reported_caller_number
+            and request_data.reported_caller_number.strip()
+        )
+
+        beh_result = self.behavior_analyzer.analyze(
+            call_timestamp=request_data.call_timestamp,
+            amount_inr=req_result.amount_inr,
+            number_matches_other_contact=identity_signals.number_matches_other_contact,
+            claimed_identity_mismatch=(
+                has_claimed_identity
+                and not identity_signals.claimed_identity_matches_contact
+            ),
+            channel_is_known=(
+                identity_signals.channel_is_known if has_claimed_identity else True
+            ),
+            channel_sudden_change=False,
+            user_baseline_available=False,
+        )
+
+        # 5. Assemble unified Signals model
+        missing_items: list[str] = []
+        if not has_reported_number:
+            missing_items.append("Caller phone number not provided")
+        if not has_claimed_identity:
+            missing_items.append("No claimed caller identity provided")
+        if req_result.amount_is_uncertain:
+            missing_items.append("Extracted monetary amount is approximate or uncertain")
+
+        number_unknown = (
+            not has_reported_number
+            or (
+                not identity_signals.number_matches_saved_contact
+                and not identity_signals.number_matches_other_contact
+            )
+        )
+
+        signals = Signals(
+            number_matches_saved_contact=identity_signals.number_matches_saved_contact,
+            claimed_identity_matches_contact=identity_signals.claimed_identity_matches_contact,
+            number_matches_other_contact=identity_signals.number_matches_other_contact,
+            number_unknown=number_unknown,
+            no_claimed_identity=not has_claimed_identity,
+            channel_is_known=(
+                identity_signals.channel_is_known if has_claimed_identity else True
+            ),
+            channel_unknown=(
+                not identity_signals.channel_is_known
+                if (has_claimed_identity and request_data.channel)
+                else False
+            ),
+            channel_sudden_change=False,
+            no_contacts_available=not has_contacts,
+            identity_independently_verified=False,
+            money_transfer_requested=req_result.money_transfer.detected,
+            new_destination=req_result.new_destination.detected,
+            unusual_amount=beh_result.unusual_amount,
+            confidential_info_requested=req_result.confidential_info.detected,
+            otp_requested=req_result.otp_request.detected,
+            password_pin_requested=req_result.password_request.detected,
+            urgency_detected=req_result.urgency.detected,
+            secrecy_detected=req_result.secrecy.detected,
+            threatening_language_detected=req_result.threatening.detected,
+            unusual_time=beh_result.unusual_time,
+            voice_analyzed=False,
+            spoof_score=None,
+            missing_data_items=missing_items,
+        )
+
+        # 6. Execute scoring via pure RiskEngine (Rule P10)
+        risk_result = self.risk_engine.assess(signals)
+
+        # 7. Privacy by default: persist transcript ONLY if explicit consent granted
+        stored_transcript = (
+            request_data.transcript
+            if request_data.consent_to_store_transcript
+            else None
+        )
+
+        # 8. Assemble persistent document
+        assessment_id = str(uuid.uuid4())
+        now = datetime.now(timezone.utc)
+        doc: dict[str, Any] = {
+            "assessment_id": assessment_id,
+            "user_id": user_id,
+            "created_at": now,
+            "risk_score": risk_result.risk_score,
+            "risk_level": risk_result.risk_level.value,
+            "contributions": [
+                {
+                    "rule_id": c.rule_id,
+                    "group": c.group,
+                    "points": c.points,
+                    "reason_code": c.reason_code,
+                    "reason_text": c.reason_text,
+                }
+                for c in risk_result.contributions
+            ],
+            "group_scores": risk_result.group_scores,
+            "uncapped_group_scores": risk_result.uncapped_group_scores,
+            "missing_data": risk_result.missing_data,
+            "safety_overrides": [
+                {
+                    "rule_id": o.rule_id,
+                    "reason_code": o.reason_code,
+                    "reason_text": o.reason_text,
+                    "mandatory_warning": o.mandatory_warning,
+                }
+                for o in risk_result.safety_overrides
+            ],
+            "mandatory_warning": risk_result.mandatory_warning,
+            "recommended_action": risk_result.recommended_action,
+            "verification_steps": risk_result.verification_steps,
+            "limitations_notice": risk_result.limitations_notice,
+            "reported_caller_number": request_data.reported_caller_number,
+            "claimed_identity": request_data.claimed_identity,
+            "channel": request_data.channel,
+            "call_timestamp": request_data.call_timestamp,
+            "metadata_source": request_data.metadata_source,
+            "consent_to_store_transcript": request_data.consent_to_store_transcript,
+            "transcript": stored_transcript,
+        }
+
+        # 9. Persist to MongoDB
+        await assessment_repo.create(doc)
+
+        # 10. Return validated response model
+        return AssessmentResponse(**doc)
+
+    async def get_assessment(
+        self, assessment_id: str, user_id: str
+    ) -> AssessmentResponse | None:
+        """Fetch a single assessment scoped to user_id."""
+        doc = await assessment_repo.get_by_id(assessment_id, user_id)
+        if not doc:
+            return None
+        return AssessmentResponse(**doc)
+
+    async def list_assessments(
+        self, user_id: str, limit: int = 50, skip: int = 0
+    ) -> list[AssessmentListItemResponse]:
+        """List assessments for user_id in reverse chronological order."""
+        docs = await assessment_repo.list_by_user(user_id, limit=limit, skip=skip)
+        return [
+            AssessmentListItemResponse(
+                assessment_id=d["assessment_id"],
+                user_id=d["user_id"],
+                created_at=d["created_at"],
+                risk_score=d["risk_score"],
+                risk_level=d["risk_level"],
+                mandatory_warning=d.get("mandatory_warning", False),
+                reported_caller_number=d.get("reported_caller_number"),
+                claimed_identity=d.get("claimed_identity"),
+                channel=d.get("channel", "cellular_call"),
+                recommended_action=d.get("recommended_action", ""),
+            )
+            for d in docs
+        ]
+
+    async def delete_assessment(self, assessment_id: str, user_id: str) -> bool:
+        """Delete an assessment scoped to user_id."""
+        return await assessment_repo.delete(assessment_id, user_id)

@@ -4,7 +4,7 @@
 > Keep it short (target: under 200 lines). Update it at the end of every work session.
 > If this file and the code disagree, trust the code, then fix this file.
 
-**Last updated:** 2026-10-13 (Phase 1 complete: auth endpoints, JWT, repository, rate limits, UI routing, full test suites passing)
+**Last updated:** 2026-10-13 (Phase 5 complete: assessment pipeline, schemas, repository, service orchestration, REST endpoints, ASR interface, PRD Scenarios 1-5, privacy consent enforcement, 103 backend tests passing)
 **Updated by:** Copilot SDK / VS Code
 
 ---
@@ -37,12 +37,12 @@
 
 ## 2. Current Status (update every session)
 
-- **Current phase:** Phase 5: Assessment Pipeline (Transcript Input)
-- **Phase state:** Ready to start (Phases 0, 1, 2, 3, 4 completed)
-- **Last completed task:** Phase 4 complete: Request & Behavior Analyzers (`core/analysis/amount_parser.py`, `request_analyzer.py`, `behavior_analyzer.py`, `config/patterns.yaml`, `docs/analysis-patterns.md`, 91 backend & 8 frontend tests passing).
-- **In progress:** Phase 5 (Assessment Pipeline)
+- **Current phase:** Phase 6: Assessment UI
+- **Phase state:** Ready to start (Phases 0, 1, 2, 3, 4, 5 completed)
+- **Last completed task:** Phase 5 complete: Assessment Pipeline (`core/audio/asr.py`, `schemas/assessment.py`, `db/repositories/assessments.py`, `services/assessment_service.py`, `api/routes_assessments.py`, `tests/api/test_assessments.py`, 103 backend tests passing).
+- **In progress:** Phase 6 (Assessment UI)
 - **Blocked on:** nothing
-- **Working state:** Backend API routes `/api/health`, `/api/auth/*`, and `/api/contacts/*` functional; Trust Graph, Risk Engine, Amount Parser, Request Analyzer, and Behavior Analyzer fully operational; 91 backend & 8 frontend tests pass.
+- **Working state:** Backend API routes `/api/health`, `/api/auth/*`, `/api/contacts/*`, and `/api/assessments/*` functional; Trust Graph, Risk Engine, Analyzers, and Assessment Pipeline operational; 103 backend tests pass.
 
 ### Phase tracker
 
@@ -53,7 +53,7 @@
 | 2 | Contacts + Trust Graph | Done (tests pass) | Contacts schema, CRUD, E.164 normalization, NetworkX graph, ContactsPage UI |
 | 3 | Risk engine core | Done (tests pass) | Scoring rules, caps, clamping, overrides, YAML weights, recommendations, docs |
 | 4 | Request + Behavior analyzers | Done (tests pass) | Amount parsing (INR/Hinglish), regex patterns, negations, baseline provenance |
-| 5 | Assessment pipeline (transcript) | Not started | End-to-end API: input in, scored result out |
+| 5 | Assessment pipeline (transcript) | Done (tests pass) | End-to-end API: input in, scored result out, consent & authorization enforced |
 | 6 | Assessment UI | Not started | |
 | 7 | Verification + Reassessment | Not started | |
 | 8 | Dashboard, History, Privacy | Not started | |
@@ -96,6 +96,10 @@ Record decisions that would be costly to rediscover. Format: `date | decision | 
 | 2026-10-13 | Build order: transcript pipeline first, audio at Phase 9 | Core works without models; audio added on solid base |
 | 2026-10-13 | Use `bcrypt` directly for password hashing | Avoids passlib 1.7.4 wrap-bug check crash with bcrypt >= 4.0 |
 | 2026-10-13 | Set `HTTPBearer(auto_error=False)` in `dependencies.py` | Returns 401 Unauthorized instead of default 403 on missing credentials per Rules.md |
+| 2026-10-13 | AssessmentService purely orchestrates; all scoring remains strictly inside core/risk/ | Enforces Rule P10 & FR-RE-5 |
+| 2026-10-13 | Transcripts persisted and exposed only when consent_to_store_transcript is True | Enforces Privacy by Default (Rule 10 & FR-PV-3) |
+| 2026-10-13 | Assessment endpoints scoped strictly by user_id returning 404 for non-owned items | Enforces Object-Level Authorization (FR-AC-2) |
+| 2026-10-13 | ASRProvider and FakeASR decoupled in core/audio/asr.py without heavy dependencies | Prepares Phase 9 audio pipeline without blocking test suites |
 
 ---
 
@@ -116,21 +120,27 @@ Record decisions that would be costly to rediscover. Format: `date | decision | 
 
 ```text
 backend/app/
-  main.py                  FastAPI app factory mounting health and auth routers with lifespan
+  main.py                  FastAPI app factory mounting health, auth, contacts, assessments routers
   config.py                Pydantic Settings loaded from env (.env)
   dependencies.py          Shared auth dependency get_current_user (JWT decode & validation)
   api/
     routes_health.py       GET /api/health endpoint
     routes_auth.py         POST /api/auth/register, POST /api/auth/login, GET /api/auth/me
+    routes_contacts.py     POST/GET/PATCH/DELETE /api/contacts, POST /api/contacts/check-identity
+    routes_assessments.py  POST/GET/DELETE /api/assessments with consent and authorization
   schemas/
     user.py                UserRegister, UserLogin, TokenResponse, UserResponse
+    contact.py             ContactCreate, ContactUpdate, ContactResponse, IdentityCheckRequest
+    assessment.py          AssessmentCreateRequest, AssessmentResponse, AssessmentListItemResponse
   services/
     auth_service.py        register_user, authenticate_user orchestration
-  db/
+    contact_service.py     Contacts management and identity evaluation
+    assessment_service.py  create_assessment orchestration connecting graph, analyzers, and engine
   core/
     trust_graph/           NetworkX graph, phone normalization, identity check
     risk/                  RiskEngine, rules, models, recommendations
     analysis/              amount_parser, request_analyzer, behavior_analyzer
+    audio/                 ASRProvider protocol, FakeASR adapter, TranscriptResult
   config/
     risk_weights.yaml      Weights, caps, thresholds, rules, and safety overrides
     patterns.yaml          Regexes, keywords, negation words, and default behavior rules
@@ -139,6 +149,7 @@ backend/app/
     repositories/
       users.py             User persistence, queries, and index creation (user_id, email)
       contacts.py          Contacts CRUD repository scoped by user_id
+      assessments.py       Assessments CRUD repository scoped by user_id with consent enforcement
   utils/
     security.py            Direct bcrypt password hashing/verification and PyJWT helpers
     rate_limit.py          InMemoryRateLimiter for login and registration
@@ -146,7 +157,7 @@ docs/
   scoring-rules.md         Complete catalog of scoring rules, caps, and overrides
   analysis-patterns.md     Patterns, negation handling, amounts, and limitations
 backend/tests/
-  conftest.py              TestClient fixture with mock_db and rate limiter resets
+  conftest.py              TestClient fixture with mock_db (users, contacts, assessments)
   unit/
     test_health.py         Health route test cases
     test_import_rules.py   Import-lint test verifying core/ remains framework-free
@@ -162,7 +173,9 @@ backend/tests/
     test_behavior_analyzer.py Unusual time/amount, baseline provenance, anomalies
   api/
     test_auth.py           API tests for register, login, auth protection, rate limiting
+    test_authorization.py  Object-level isolation tests for contacts and assessments
     test_contacts.py       API tests for contact CRUD scoped by user_id
+    test_assessments.py    End-to-end API tests for assessments, Scenarios 1-5, privacy consent
 frontend/src/
   main.tsx                 Mounts RouterProvider with router from routes.tsx
   routes.tsx               Browser router configuring /login and protected / (DashboardPage)
@@ -206,13 +219,11 @@ Run import-lint test:      pytest tests/unit/test_import_rules.py (in backend/)
 
 ## 9. Next Steps (the AI should start here)
 
-1. **Phase 5: Assessment Pipeline (Transcript Input)**
-   - Schemas for assessment input and result (`schemas/assessment.py`).
-   - Assessment repository with consent enforcement (`db/repositories/assessments.py`).
-   - Orchestration service `AssessmentService.create_assessment()` connecting contacts check, request analysis, behavior analysis, and risk scoring (`services/assessment_service.py`).
-   - Endpoints: `POST /api/assessments`, `GET /api/assessments`, `GET /api/assessments/{id}`, `DELETE /api/assessments/{id}` (`api/routes_assessments.py`).
-   - FakeASR adapter interface (`core/audio/asr.py`).
-   - Comprehensive API and authorization tests (`tests/api/test_assessments.py`).
+1. **Phase 6: Assessment UI**
+   - New Assessment page: transcript paste, reported number, claimed identity, channel, timestamp, consent checkbox (`frontend/src/pages/NewAssessmentPage.tsx`).
+   - Assessment Result page components: `RiskBadge`, `RiskScoreGauge`, `ReasonList`, `UncertaintyPanel`, `RecommendedAction`, `MandatoryWarningBanner`, `LimitationNotice` (`frontend/src/pages/AssessmentResultPage.tsx`, `components/*`).
+   - API client integration for `/api/assessments` (`frontend/src/api/assessments.ts`, `frontend/src/types/index.ts`).
+   - Router updates and accessibility pass.
 
 ---
 
