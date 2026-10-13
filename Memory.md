@@ -37,23 +37,23 @@
 
 ## 2. Current Status (update every session)
 
-- **Current phase:** Phase 2: Contacts + Trust Graph
-- **Phase state:** Ready to start (Phase 1 completed)
-- **Last completed task:** Phase 1 complete: User registration, login, JWT issue/verify, `get_current_user` dependency, MongoDB user repository with unique index check, sliding-window rate limiters, React Router integration with ProtectedRoute, LoginPage, DashboardPage, and test suites passing.
-- **In progress:** Phase 2 (Contacts + Trust Graph)
+- **Current phase:** Phase 5: Assessment Pipeline (Transcript Input)
+- **Phase state:** Ready to start (Phases 0, 1, 2, 3, 4 completed)
+- **Last completed task:** Phase 4 complete: Request & Behavior Analyzers (`core/analysis/amount_parser.py`, `request_analyzer.py`, `behavior_analyzer.py`, `config/patterns.yaml`, `docs/analysis-patterns.md`, 91 backend & 8 frontend tests passing).
+- **In progress:** Phase 5 (Assessment Pipeline)
 - **Blocked on:** nothing
-- **Working state:** Backend API routes `/api/health` and `/api/auth/*` functional; frontend Router mounted with LoginPage & DashboardPage; pytest (13 tests), vitest (8 tests), typecheck, and build passing.
+- **Working state:** Backend API routes `/api/health`, `/api/auth/*`, and `/api/contacts/*` functional; Trust Graph, Risk Engine, Amount Parser, Request Analyzer, and Behavior Analyzer fully operational; 91 backend & 8 frontend tests pass.
 
 ### Phase tracker
 
 | Phase | Name | Status | Notes |
 |---|---|---|---|
 | 0 | Setup | Done (tests pass) | Full stack running, import-lint & health tests pass, Vite proxy works |
-| 1 | Auth | Done (tests pass) | Auth routes mounted, JWT, repo, rate limit, React router, 13 backend & 8 frontend tests pass |
-| 2 | Contacts + Trust Graph | Not started | Contacts schema, CRUD, E.164 normalization, NetworkX graph |
-| 3 | Risk engine core | Not started | |
-| 4 | Request + Behavior analyzers | Not started | |
-| 5 | Assessment pipeline (transcript) | Not started | |
+| 1 | Auth | Done (tests pass) | Auth routes mounted, JWT, repo, rate limit, React router, tests pass |
+| 2 | Contacts + Trust Graph | Done (tests pass) | Contacts schema, CRUD, E.164 normalization, NetworkX graph, ContactsPage UI |
+| 3 | Risk engine core | Done (tests pass) | Scoring rules, caps, clamping, overrides, YAML weights, recommendations, docs |
+| 4 | Request + Behavior analyzers | Done (tests pass) | Amount parsing (INR/Hinglish), regex patterns, negations, baseline provenance |
+| 5 | Assessment pipeline (transcript) | Not started | End-to-end API: input in, scored result out |
 | 6 | Assessment UI | Not started | |
 | 7 | Verification + Reassessment | Not started | |
 | 8 | Dashboard, History, Privacy | Not started | |
@@ -127,19 +127,42 @@ backend/app/
   services/
     auth_service.py        register_user, authenticate_user orchestration
   db/
+  core/
+    trust_graph/           NetworkX graph, phone normalization, identity check
+    risk/                  RiskEngine, rules, models, recommendations
+    analysis/              amount_parser, request_analyzer, behavior_analyzer
+  config/
+    risk_weights.yaml      Weights, caps, thresholds, rules, and safety overrides
+    patterns.yaml          Regexes, keywords, negation words, and default behavior rules
+  db/
     mongo.py               Async Motor connection lifecycle and get_database helper
     repositories/
       users.py             User persistence, queries, and index creation (user_id, email)
+      contacts.py          Contacts CRUD repository scoped by user_id
   utils/
     security.py            Direct bcrypt password hashing/verification and PyJWT helpers
     rate_limit.py          InMemoryRateLimiter for login and registration
+docs/
+  scoring-rules.md         Complete catalog of scoring rules, caps, and overrides
+  analysis-patterns.md     Patterns, negation handling, amounts, and limitations
 backend/tests/
   conftest.py              TestClient fixture with mock_db and rate limiter resets
   unit/
     test_health.py         Health route test cases
     test_import_rules.py   Import-lint test verifying core/ remains framework-free
+    test_identity_check.py Identity check unit tests
+    test_phone.py          Phone normalization tests
+    test_trust_graph.py    NetworkX graph tests
+    test_risk_rules.py     Unit tests for individual scoring rules
+    test_risk_engine.py    Unit tests for caps, clamping, overrides, and honest scores
+    test_risk_yaml.py      Tests verifying YAML configuration modifications alter scores
+    test_recommendations.py Verification guidance tests
+    test_amount_parser.py  Amount parsing tests (symbols, shorthand, words, Hinglish, uncertain)
+    test_request_analyzer.py Request signals, negations, and benign conversations
+    test_behavior_analyzer.py Unusual time/amount, baseline provenance, anomalies
   api/
     test_auth.py           API tests for register, login, auth protection, rate limiting
+    test_contacts.py       API tests for contact CRUD scoped by user_id
 frontend/src/
   main.tsx                 Mounts RouterProvider with router from routes.tsx
   routes.tsx               Browser router configuring /login and protected / (DashboardPage)
@@ -151,6 +174,7 @@ frontend/src/
     LoginPage.tsx          Sign In and Create Account form with mode toggle
     LoginPage.test.tsx     Unit & integration tests for LoginPage and ProtectedRoute
     DashboardPage.tsx      Protected dashboard showing user profile, health, and actions
+    ContactsPage.tsx       Contacts management page with inline add/edit/delete
   types/
     index.ts               TypeScript models matching backend schemas
 ```
@@ -182,13 +206,13 @@ Run import-lint test:      pytest tests/unit/test_import_rules.py (in backend/)
 
 ## 9. Next Steps (the AI should start here)
 
-1. **Phase 2: Trusted Contacts and Trust Graph**
-   - Create contact schema and repository (scoped strictly by `user_id`).
-   - Implement CRUD endpoints: `POST/GET/PATCH/DELETE /api/contacts`.
-   - Implement E.164 phone normalization in `core/trust_graph/phone.py`.
-   - Build NetworkX graph representation in `core/trust_graph/graph.py`.
-   - Implement `check_identity()` signal provider in `core/trust_graph/identity_check.py`.
-   - Build frontend Contacts page (`ContactsPage.tsx`, `ContactForm.tsx`).
+1. **Phase 5: Assessment Pipeline (Transcript Input)**
+   - Schemas for assessment input and result (`schemas/assessment.py`).
+   - Assessment repository with consent enforcement (`db/repositories/assessments.py`).
+   - Orchestration service `AssessmentService.create_assessment()` connecting contacts check, request analysis, behavior analysis, and risk scoring (`services/assessment_service.py`).
+   - Endpoints: `POST /api/assessments`, `GET /api/assessments`, `GET /api/assessments/{id}`, `DELETE /api/assessments/{id}` (`api/routes_assessments.py`).
+   - FakeASR adapter interface (`core/audio/asr.py`).
+   - Comprehensive API and authorization tests (`tests/api/test_assessments.py`).
 
 ---
 

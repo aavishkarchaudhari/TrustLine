@@ -1,6 +1,6 @@
 # Risk weight configuration
-# All scoring weights, per-group caps, and risk-level thresholds live here.
-# Changing a value here changes the score — no code edits needed.
+# All scoring weights, per-group caps, risk-level thresholds, and rule definitions live here.
+# Changing a value here alters the computed risk score without code modifications.
 
 groups:
   relationship:
@@ -20,5 +20,135 @@ thresholds:
   high_max: 74
   # 75-100 is Critical
 
-# Rules are defined in Phase 3.  This file is a stub for Phase 0.
-rules: []
+rules:
+  # --- Relationship / Contact consistency (Cap: 25) ---
+  - id: "rule_rel_match_saved"
+    group: "relationship"
+    points: 0
+    reason_code: "REL_NUMBER_MATCHES_SAVED_CONTACT"
+    reason_text: "Calling number matches your saved contact for the claimed identity."
+    rationale: "Consistency signal only, not proof of caller identity (Rule P2)."
+
+  - id: "rule_rel_unknown_claimed_trusted"
+    group: "relationship"
+    points: 20
+    reason_code: "REL_NUMBER_UNKNOWN_CLAIMED_TRUSTED"
+    reason_text: "Caller claims to be a trusted contact but is calling from an unrecognized number."
+    rationale: "Common family impersonation / lost-phone emergency scam vector."
+
+  - id: "rule_rel_match_other_contact"
+    group: "relationship"
+    points: 25
+    reason_code: "REL_NUMBER_MATCHES_OTHER_CONTACT"
+    reason_text: "Calling number matches a different contact than the identity claimed."
+    rationale: "Severe mismatch indicating deceptive identity representation."
+
+  - id: "rule_rel_unknown_no_identity"
+    group: "relationship"
+    points: 10
+    reason_code: "REL_NUMBER_UNKNOWN_NO_IDENTITY"
+    reason_text: "Call received from an unknown number with no identified relationship."
+    rationale: "Unfamiliar cold caller carries baseline uncertainty."
+
+  - id: "rule_rel_insufficient_data"
+    group: "relationship"
+    points: 0
+    reason_code: "REL_INSUFFICIENT_CONTACT_DATA"
+    reason_text: "No trusted contacts saved to compare against."
+    rationale: "Missing data never adds points (Rule P5)."
+
+  # --- Request sensitivity (Cap: 30) ---
+  - id: "rule_req_money_transfer"
+    group: "request"
+    points: 10
+    reason_code: "REQ_MONEY_TRANSFER"
+    reason_text: "Caller requested a money transfer or financial payment."
+    rationale: "Financial movement is the primary consequence in payment scams."
+
+  - id: "rule_req_new_destination"
+    group: "request"
+    points: 10
+    reason_code: "REQ_NEW_DESTINATION"
+    reason_text: "Payment requested to a new or unfamiliar account destination."
+    rationale: "Owned exclusively by Request group to prevent double counting in Behavior (Rule P6)."
+
+  - id: "rule_req_unusual_amount"
+    group: "request"
+    points: 5
+    reason_code: "REQ_UNUSUAL_AMOUNT"
+    reason_text: "Requested amount is unusually large or irregular."
+    rationale: "Higher risk exposure if verified baseline or default threshold exceeded."
+
+  - id: "rule_req_confidential_info"
+    group: "request"
+    points: 8
+    reason_code: "REQ_CONFIDENTIAL_INFO"
+    reason_text: "Caller requested sensitive personal documents or confidential data."
+    rationale: "Targeting identity credentials poses impersonation risk."
+
+  # --- Behavioral anomalies (Cap: 25) ---
+  - id: "rule_beh_urgency"
+    group: "behavior"
+    points: 8
+    reason_code: "BEH_URGENCY_LANGUAGE"
+    reason_text: "Urgent pressure language detected demanding immediate compliance."
+    rationale: "Artificial urgency aims to prevent victims from independently verifying."
+
+  - id: "rule_beh_secrecy"
+    group: "behavior"
+    points: 8
+    reason_code: "BEH_SECRECY_LANGUAGE"
+    reason_text: "Caller insisted on secrecy or instructed you not to consult others."
+    rationale: "Isolating the target is a hallmark social engineering tactic."
+
+  - id: "rule_beh_threatening"
+    group: "behavior"
+    points: 6
+    reason_code: "BEH_THREATENING_LANGUAGE"
+    reason_text: "Intimidating or threatening language detected."
+    rationale: "Coercive tactics create panic to force impulsive decisions."
+
+  - id: "rule_beh_unusual_time"
+    group: "behavior"
+    points: 3
+    reason_code: "BEH_UNUSUAL_TIME"
+    reason_text: "Interaction occurred at an unusual time outside typical contact hours."
+    rationale: "Late-night or odd-hour calls exploit lower alertness."
+
+  # --- Communication channel consistency (Cap: 10) ---
+  - id: "rule_chan_unknown"
+    group: "channel"
+    points: 5
+    reason_code: "CHAN_UNKNOWN_FOR_CONTACT"
+    reason_text: "Channel used is not previously known or recorded for this contact."
+    rationale: "Unexpected channel usage may indicate channel spoofing."
+
+  - id: "rule_chan_sudden_change"
+    group: "channel"
+    points: 5
+    reason_code: "CHAN_SUDDEN_CHANGE"
+    reason_text: "Sudden switch away from the preferred communication channel."
+    rationale: "Scammers often divert victims to unmonitored or alternative channels."
+
+  # --- Voice authenticity evidence (Cap: 10) ---
+  - id: "rule_voice_spoof"
+    group: "voice"
+    points: 10
+    reason_code: "VOICE_SPOOF_SIGNAL"
+    reason_text: "Synthetic voice analysis detected anomalous acoustic artifacts."
+    rationale: "Treated as evidence, never a definitive verdict (Rule P3)."
+
+# Safety overrides (FR-SO-1, FR-SO-3, Rule P7)
+# Forces risk level to Critical and sets mandatory_warning = True.
+overrides:
+  - id: "override_otp_request"
+    reason_code: "OVERRIDE_OTP"
+    reason_text: "Caller requested a One-Time Password (OTP). Legitimate banks and family members never need your OTP."
+    target_level: "Critical"
+    mandatory_warning: true
+
+  - id: "override_password_pin_request"
+    reason_code: "OVERRIDE_PIN_PASSWORD"
+    reason_text: "Caller requested a banking password or security PIN. Never disclose security credentials over the phone."
+    target_level: "Critical"
+    mandatory_warning: true

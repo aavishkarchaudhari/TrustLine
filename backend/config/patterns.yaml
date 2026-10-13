@@ -1,5 +1,98 @@
-# Pattern configuration for request and behavior analysis.
-# Populated in Phase 4.
+# Pattern configuration for Request and Behavior Analyzers.
+# All extraction regexes, keyword patterns, negation terms, and default behavior rules live here.
+# Editing this file alters extraction behavior without Python code changes.
 
-request_patterns: {}
-behavior_patterns: {}
+request_patterns:
+  money_transfer:
+    patterns:
+      - "\\b(?:send|transfer|pay|deposit|wire|remit)\\b.*\\b(?:money|funds|cash|amount|rupees|inr|payment)\\b"
+      - "\\b(?:gpay|google pay|phonepe|paytm|upi transfer|net banking|imps|neft|rtgs)\\b"
+      - "\\b(?:paise?|rakam|paisa)\\s+(?:bhejo|transfer|daal|daalo|send)\\b"
+      - "\\b(?:transfer|send)\\s+(?:karo|kardo|kijiye)\\b"
+    confidence: 0.90
+
+  new_destination:
+    patterns:
+      - "\\b(?:new|different|another|alternate|friend'?s?)\\s+(?:account|upi|qr|number|bank|vpa|wallet)\\b"
+      - "\\b(?:send|transfer)\\s+(?:to\\s+this\\s+new|on\\s+this\\s+new)\\b"
+      - "\\b(?:naye|naya|dusra|dusre)\\s+(?:account|khate|upi|number)\\b"
+      - "\\b(?:is\\s+naye|is\\s+dusre)\\s+(?:account|number|qr)\\s+(?:pe|par)\\b"
+    confidence: 0.90
+
+  otp_request:
+    patterns:
+      - "\\b(?:otp|one[- ]time password|one[- ]time pin)\\b"
+      - "\\b(?:verification|security|confirmation|6[- ]digit|4[- ]digit)\\s+code\\b"
+      - "\\b(?:code|otp)\\s+(?:batao|share|bhejo|forward|tell|give|enter)\\b"
+      - "\\b(?:sms|message)\\s+(?:me\\s+code|ka\\s+code|mein\\s+aaya)\\b"
+    confidence: 0.95
+
+  password_pin_request:
+    patterns:
+      - "\\b(?:atm|banking|upi|mpin|security)\\s+pin\\b"
+      - "\\b(?:netbanking|login|account|card)\\s+password\\b"
+      - "\\b(?:tell|give|share|enter)\\s+(?:me\\s+your|your)?\\s*(?:pin|password)\\b"
+      - "\\b(?:apna|apni)\\s+(?:pin|password)\\s+(?:batao|bhejo|do)\\b"
+    confidence: 0.95
+
+  confidential_info:
+    patterns:
+      - "\\b(?:aadhaar|pan card|pan number|cvv|card number|expiry date)\\b"
+      - "\\b(?:credit card|debit card)\\s+(?:details|number|front|back)\\b"
+      - "\\b(?:bank statement|confidential document|identity proof)\\b"
+      - "\\b(?:cvv|expiry)\\s+(?:batao|share)\\b"
+    confidence: 0.88
+
+behavior_patterns:
+  urgency:
+    patterns:
+      - "\\b(?:immediately|right now|hurry|urgent|emergency|asap)\\b"
+      - "\\b(?:within|in)\\s+(?:5|2|10|fifteen|few)\\s+minutes?\\b"
+      - "\\b(?:jaldi|turant|fatafat|abhi ke abhi|ekdum jaldi)\\b"
+      - "\\b(?:don't delay|cannot wait|fast)\\b"
+    confidence: 0.85
+
+  secrecy:
+    patterns:
+      - "\\b(?:don't tell|do not tell|keep this secret|confidential call)\\b"
+      - "\\b(?:don't discuss|keep it to yourself|between you and me)\\b"
+      - "\\b(?:kisi ko mat batana|kisiko mat bolo|gupt|raaz)\\b"
+      - "\\b(?:don't disconnect|call mat kaatna|don't hang up)\\b"
+    confidence: 0.88
+
+  threatening:
+    patterns:
+      - "\\b(?:police|cbi|ed|arrest|warrant|jail|court|fir|legal action)\\b"
+      - "\\b(?:account block|sim block|connection cut|suspend)\\b"
+      - "\\b(?:otherwise consequences|trouble with law|investigation)\\b"
+      - "\\b(?:police bhej|giraftari|jail hogi)\\b"
+    confidence: 0.90
+
+# Negation qualifiers: if a negation word occurs within 3-4 words preceding a match,
+# the detection is neutralized to prevent false positives (e.g. "I am NOT asking for OTP")
+negations:
+  words:
+    - "not"
+    - "don't"
+    - "dont"
+    - "never"
+    - "no"
+    - "neither"
+    - "nor"
+    - "nahi"
+    - "mat"
+    - "nhi"
+    - "without"
+  max_window_words: 4
+
+behavior_defaults:
+  unusual_time:
+    night_start_hour: 23
+    night_end_hour: 6
+    provenance: "default_rule"
+    description: "Interaction occurred between 23:00 and 06:00 (default rule; no personalized baseline established)."
+
+  unusual_amount:
+    threshold_inr: 50000.0
+    provenance: "default_rule"
+    description: "Requested amount exceeds ₹50,000 threshold (default rule; no personalized baseline established)."
