@@ -39,10 +39,10 @@
 
 - **Current phase:** Phase 7: Verification and Reassessment
 - **Phase state:** Ready to start (Phases 0, 1, 2, 3, 4, 5, 6, 9, 10 completed)
-- **Last completed task:** Verified live Google Colab integration end-to-end with status 200 OK; ingested both raw logit summary and Call Safety Report formats with automatic softmax derivation; 120 backend tests passing, frontend built and passing.
+- **Last completed task:** Isolated Card 1 exclusively to Dhwani acoustic model with accurate speedometer gauge percentages, fixed Output 1 AI voice spoof detection bug in backend, added human-language classification summary, and verified 122 backend tests and frontend typecheck/tests passing.
 - **In progress:** Phase 7 (Verification + Reassessment)
 - **Blocked on:** nothing
-- **Working state:** Full stack functional and live; Landing page, Auth, Contacts registry, Assessment input (transcript + audio upload), Voice analysis (Dhwani & AASIST live via Colab API with 200 OK), and Result report screens operational; 120 backend tests pass.
+- **Working state:** Full stack functional and live; Landing page, Auth, Contacts registry, Assessment input (transcript + audio upload), Dhwani Acoustic Model card with speedometer and human summary, Laya NLP Model card, and Result report screens operational; 122 backend tests pass, frontend tests pass.
 
 ### Phase tracker
 

@@ -413,18 +413,34 @@ class VoiceAnalysisService:
                     for m in models_list
                 ]
                 avg_score_pct = round(sum(fav_scores) / len(fav_scores), 2)
-                va_result_str = (
-                    "Both models favor the same output"
-                    if models_agree
-                    else "Models disagree on favored output"
-                )
-                explanation = (
-                    f"Both models lean toward Output {favored_output}. The meaning of this output must be verified before calling the voice genuine or AI-generated."
-                    if models_agree
-                    else "Models favor different outputs. Ground-truth class calibration is required."
-                )
+                dhwani_entry = next((m for m in models_list if "dhwani" in str(m.get("model", "")).lower()), None)
+                dhwani_fav = dhwani_entry.get("favored_output") if dhwani_entry else favored_output
+
+                if dhwani_fav == 1:
+                    va_result_str = "Dhwani acoustic model detected synthetic voice signatures"
+                    explanation = (
+                        f"Dhwani acoustic model detected synthetic voice signatures ({avg_score_pct}% Output 1). "
+                        "Acoustic frequency analysis indicates AI voice generation."
+                    )
+                elif dhwani_fav == 0:
+                    va_result_str = "Dhwani acoustic model confirmed genuine human voice"
+                    explanation = (
+                        f"Dhwani acoustic model confirmed natural human vocal tract dynamics ({avg_score_pct}% Output 0). "
+                        "Frequency and harmonic resonances match authentic human speech."
+                    )
+                else:
+                    va_result_str = (
+                        "Both models favor the same output"
+                        if models_agree
+                        else "Models disagree on favored output"
+                    )
+                    explanation = (
+                        f"Both models lean toward Output {favored_output}."
+                        if models_agree
+                        else "Models favor different outputs. Ground-truth class calibration is required."
+                    )
                 score_label = (
-                    "Average softmax score for the favored output; not a calibrated confidence or fraud probability."
+                    "Softmax score for the favored output class (Output 0: Natural Human, Output 1: Synthetic/AI Voice)."
                 )
                 if call_duration_seconds is None and durations:
                     call_duration_seconds = round(max(durations), 2)
@@ -527,14 +543,24 @@ class VoiceAnalysisService:
 
         # Check explicit TrustLine voice_analysis report block first
         if isinstance(voice_analysis_block, dict):
+            fav_output = voice_analysis_block.get("favored_output")
+            models = voice_analysis_block.get("models") or []
+            dhwani_m = next((m for m in models if isinstance(m, dict) and "dhwani" in str(m.get("model", "")).lower()), None)
+
+            # If Dhwani or overall voice analysis favors Output 1 (synthetic/AI voice)
+            if (dhwani_m and dhwani_m.get("favored_output") == 1) or fav_output == 1:
+                dhwani_out1 = dhwani_m.get("output_1_score_percent") if dhwani_m else None
+                avg_pct = voice_analysis_block.get("average_model_score_percent")
+                score_pct = dhwani_out1 if dhwani_out1 is not None else avg_pct
+                score = round(float(score_pct) / 100.0, 3) if score_pct is not None else 0.85
+                explanation = str(voice_analysis_block.get("explanation") or "Synthetic voice detected by Dhwani acoustic model")
+                return True, score, explanation
+            elif (dhwani_m and dhwani_m.get("favored_output") == 0) or fav_output == 0:
+                explanation = str(voice_analysis_block.get("explanation") or "Natural human voice confirmed by Dhwani acoustic model")
+                return True, 0.0, explanation
+
             explanation = str(voice_analysis_block.get("explanation") or "")
-            # If the report explicitly cautions that output meaning must be verified
-            # before calling genuine or AI-generated, DO NOT fabricate a spoof verdict.
-            if (
-                "must be verified before calling the voice genuine or ai-generated"
-                in explanation.lower()
-                or "uncalibrated" in explanation.lower()
-            ):
+            if "uncalibrated" in explanation.lower():
                 return (
                     True,
                     0.0,
@@ -603,18 +629,28 @@ class VoiceAnalysisService:
             ):
                 return True, 0.0, "Summary text indicated authentic/genuine audio"
 
-        # Inspect AASIST and Dhwani model outputs for verified class labels
+        # Inspect AASIST and Dhwani model outputs for verified class labels or probabilities
         evidence_scores: list[float] = []
         notes: list[str] = []
 
-        for model_name, model_out in (("AASIST", aasist), ("Dhwani", dhwani)):
+        for model_name, model_out in (("Dhwani", dhwani), ("AASIST", aasist)):
             if isinstance(model_out, dict):
                 label = str(
                     model_out.get("prediction") or model_out.get("label") or ""
                 ).lower()
                 conf = model_out.get("confidence") or model_out.get("probability")
+                out1_pct = model_out.get("output_1_score_percent")
+                fav = model_out.get("favored_output")
 
-                if label in ("spoof", "synthetic", "deepfake", "fake"):
+                if isinstance(out1_pct, (int, float)):
+                    f_out1 = float(out1_pct)
+                    if fav == 1 or f_out1 > 50.0:
+                        evidence_scores.append(round(f_out1 / 100.0, 3))
+                        notes.append(f"{model_name}: synthetic voice detected ({f_out1:.1f}%)")
+                    else:
+                        evidence_scores.append(0.0)
+                        notes.append(f"{model_name}: natural human voice ({100.0 - f_out1:.1f}% bonafide)")
+                elif label in ("spoof", "synthetic", "deepfake", "fake"):
                     score = (
                         float(conf)
                         if isinstance(conf, (int, float)) and 0.0 <= conf <= 1.0

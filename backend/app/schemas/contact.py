@@ -64,3 +64,18 @@ class IdentitySignalsResponse(BaseModel):
     matched_contact_id: str | None = None
     matched_contact_name: str | None = None
     notes: list[str] = Field(default_factory=list)
+
+
+class ContactBatchCreate(BaseModel):
+    """Payload to bulk-insert multiple contacts."""
+
+    contacts: list[ContactCreate] = Field(..., min_length=1, max_length=1000)
+
+
+class ContactBatchResponse(BaseModel):
+    """Result summary of a bulk contact insertion."""
+
+    inserted_count: int
+    skipped_count: int
+    errors: list[str] = Field(default_factory=list)
+

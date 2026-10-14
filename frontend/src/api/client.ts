@@ -124,6 +124,13 @@ class ApiClient {
     });
   }
 
+  async batchCreateContacts(contacts: ContactCreate[]): Promise<{ inserted_count: number; skipped_count: number; errors: string[] }> {
+    return this.request<{ inserted_count: number; skipped_count: number; errors: string[] }>("/contacts/batch", {
+      method: "POST",
+      body: JSON.stringify({ contacts }),
+    });
+  }
+
   async updateContact(
     contactId: string,
     payload: ContactUpdate,

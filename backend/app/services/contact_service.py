@@ -57,6 +57,56 @@ async def create_contact(user_id: str, payload: ContactCreate) -> dict[str, Any]
     )
 
 
+async def create_contacts_batch(
+    user_id: str,
+    contacts: list[ContactCreate],
+) -> dict[str, Any]:
+    """Bulk validate and persist multiple contacts, skipping invalid or duplicate entries gracefully."""
+    inserted = 0
+    errors: list[str] = []
+
+    # Pre-fetch existing contacts to avoid saving exact duplicate phone numbers
+    existing = await contacts_repo.list_contacts(user_id=user_id)
+    existing_numbers: set[str] = set()
+    for c in existing:
+        for num in c.get("verified_numbers", []):
+            existing_numbers.add(num)
+
+    for item in contacts:
+        try:
+            norm_numbers = _normalize_numbers(item.verified_numbers)
+            # Check if all numbers already exist in user's contact list
+            if all(num in existing_numbers for num in norm_numbers):
+                errors.append(f"Skipped '{item.display_name}': Phone number already saved.")
+                continue
+
+            preferred_channels = [
+                ch.strip().lower() for ch in item.preferred_channels if ch.strip()
+            ]
+            if not preferred_channels:
+                preferred_channels = ["cellular_call"]
+
+            await contacts_repo.create_contact(
+                user_id=user_id,
+                display_name=item.display_name.strip(),
+                relationship=item.relationship.strip() if item.relationship else "Contact",
+                verified_numbers=norm_numbers,
+                preferred_channels=preferred_channels,
+                notes=item.notes.strip() if item.notes else None,
+            )
+            for num in norm_numbers:
+                existing_numbers.add(num)
+            inserted += 1
+        except Exception as exc:
+            errors.append(f"Failed '{item.display_name}': {str(exc)}")
+
+    return {
+        "inserted_count": inserted,
+        "skipped_count": len(contacts) - inserted,
+        "errors": errors[:50],
+    }
+
+
 async def get_contact(user_id: str, contact_id: str) -> dict[str, Any] | None:
     """Retrieve a single contact scoped to user_id."""
     return await contacts_repo.get_contact_by_id(user_id=user_id, contact_id=contact_id)

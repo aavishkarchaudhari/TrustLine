@@ -1,25 +1,47 @@
 import React from "react";
 import type { RiskLevel } from "../types";
 
-interface RiskScoreGaugeProps {
+export interface RiskScoreGaugeProps {
   score: number;
-  level: RiskLevel;
+  level?: RiskLevel;
   size?: number;
+  label?: string;
+  unit?: string;
+  minLabel?: string;
+  maxLabel?: string;
+  offline?: boolean;
 }
 
 export const RiskScoreGauge: React.FC<RiskScoreGaugeProps> = ({
   score,
   level,
-  size = 200,
+  size = 180,
+  label = "Risk Score",
+  unit = "",
+  minLabel = "0",
+  maxLabel = "100",
+  offline = false,
 }) => {
   // Clamped score between 0 and 100
   const normalizedScore = Math.max(0, Math.min(100, Math.round(score)));
 
   // Gauge calculation for semi-circular arc (stroke-dasharray)
-  const radius = 70;
-  const strokeWidth = 14;
+  const radius = 68;
+  const strokeWidth = 12;
   const circumference = Math.PI * radius; // Half circle circumference
-  const strokeDashoffset = circumference - (normalizedScore / 100) * circumference;
+  const strokeDashoffset = offline
+    ? circumference
+    : circumference - (normalizedScore / 100) * circumference;
+
+  const resolvedLevel: RiskLevel =
+    level ||
+    (normalizedScore >= 75
+      ? "Critical"
+      : normalizedScore >= 50
+      ? "High"
+      : normalizedScore >= 25
+      ? "Medium"
+      : "Low");
 
   const colorConfig: Record<RiskLevel, { stroke: string; glow: string; text: string }> = {
     Low: {
@@ -44,31 +66,26 @@ export const RiskScoreGauge: React.FC<RiskScoreGaugeProps> = ({
     },
   };
 
-  const currentTheme = colorConfig[level] || colorConfig.Low;
+  const currentTheme = colorConfig[resolvedLevel] || colorConfig.Low;
+  const filterId = `gaugeShadow-${label.replace(/[^a-zA-Z0-9]/g, "")}`;
 
   return (
     <div className="flex flex-col items-center justify-center relative select-none">
       <svg
         width={size}
-        height={size * 0.65}
-        viewBox="0 0 180 115"
+        height={size * 0.62}
+        viewBox="0 0 180 110"
         className="overflow-visible"
       >
         <defs>
-          <linearGradient id="gaugeGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#10B981" />
-            <stop offset="35%" stopColor="#F59E0B" />
-            <stop offset="70%" stopColor="#F97316" />
-            <stop offset="100%" stopColor="#DC2626" />
-          </linearGradient>
-          <filter id="gaugeShadow" x="-10%" y="-10%" width="120%" height="120%">
-            <feDropShadow dx="0" dy="4" stdDeviation="4" floodColor={currentTheme.glow} />
+          <filter id={filterId} x="-20%" y="-20%" width="140%" height="140%">
+            <feDropShadow dx="0" dy="3" stdDeviation="4" floodColor={offline ? "rgba(0,0,0,0.05)" : currentTheme.glow} />
           </filter>
         </defs>
 
         {/* Background track */}
         <path
-          d="M 20 100 A 70 70 0 0 1 160 100"
+          d="M 22 96 A 68 68 0 0 1 158 96"
           fill="none"
           stroke="#E2E8F0"
           strokeWidth={strokeWidth}
@@ -76,32 +93,54 @@ export const RiskScoreGauge: React.FC<RiskScoreGaugeProps> = ({
         />
 
         {/* Colored progress arc */}
-        <path
-          d="M 20 100 A 70 70 0 0 1 160 100"
-          fill="none"
-          stroke={currentTheme.stroke}
-          strokeWidth={strokeWidth}
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={strokeDashoffset}
-          filter="url(#gaugeShadow)"
-          className="transition-all duration-1000 ease-out"
-        />
+        {!offline && (
+          <path
+            d="M 22 96 A 68 68 0 0 1 158 96"
+            fill="none"
+            stroke={currentTheme.stroke}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={strokeDashoffset}
+            filter={`url(#${filterId})`}
+            className="transition-all duration-1000 ease-out"
+          />
+        )}
 
         {/* Ticks & Markers */}
-        <text x="22" y="112" fill="#94A3B8" fontSize="9" fontWeight="600" textAnchor="middle">0</text>
-        <text x="90" y="24" fill="#94A3B8" fontSize="9" fontWeight="600" textAnchor="middle">50</text>
-        <text x="158" y="112" fill="#94A3B8" fontSize="9" fontWeight="600" textAnchor="middle">100</text>
+        <text x="24" y="108" fill="#94A3B8" fontSize="9" fontWeight="600" textAnchor="middle">{minLabel}</text>
+        <text x="90" y="22" fill="#94A3B8" fontSize="9" fontWeight="600" textAnchor="middle">50</text>
+        <text x="156" y="108" fill="#94A3B8" fontSize="9" fontWeight="600" textAnchor="middle">{maxLabel}</text>
       </svg>
 
       {/* Center value overlay */}
-      <div className="-mt-12 flex flex-col items-center">
-        <span className={`text-4xl font-extrabold tracking-tight font-mono ${currentTheme.text}`}>
-          {normalizedScore}
-        </span>
-        <span className="text-xs uppercase font-semibold tracking-wider text-slate-500 mt-0.5">
-          Risk Score
-        </span>
+      <div className="-mt-14 flex flex-col items-center">
+        {offline ? (
+          <>
+            <span className="text-3xl font-extrabold tracking-tight font-mono text-slate-400">
+              —
+            </span>
+            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 mt-0.5">
+              Offline
+            </span>
+          </>
+        ) : (
+          <>
+            <div className="flex items-baseline">
+              <span className={`text-3xl font-extrabold tracking-tight font-mono ${currentTheme.text}`}>
+                {normalizedScore}
+              </span>
+              {unit && (
+                <span className={`text-sm font-bold font-mono ml-0.5 ${currentTheme.text}`}>
+                  {unit}
+                </span>
+              )}
+            </div>
+            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 mt-0.5">
+              {label}
+            </span>
+          </>
+        )}
       </div>
     </div>
   );

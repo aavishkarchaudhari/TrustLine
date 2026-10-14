@@ -158,3 +158,38 @@ def test_check_identity_endpoint(client):
     assert data["number_matches_saved_contact"] is True
     assert data["claimed_identity_matches_contact"] is True
     assert data["identity_independently_verified"] is False
+
+
+def test_batch_create_contacts_success(client):
+    """Batch creating contacts persists valid entries and returns summary counts."""
+    headers = _get_auth_headers(client, email="user_batch@example.com")
+    payload = {
+        "contacts": [
+            {
+                "display_name": "Alice Smith",
+                "relationship": "Colleague",
+                "verified_numbers": ["9876543210"],
+            },
+            {
+                "display_name": "Bob Jones",
+                "relationship": "Friend",
+                "verified_numbers": ["9123456789"],
+            },
+            {
+                "display_name": "Invalid Person",
+                "relationship": "Unknown",
+                "verified_numbers": ["000"],
+            },
+        ]
+    }
+    response = client.post("/api/contacts/batch", json=payload, headers=headers)
+    assert response.status_code == 201
+    data = response.json()
+    assert data["inserted_count"] == 2
+    assert data["skipped_count"] == 1
+    assert len(data["errors"]) == 1
+
+    # Verify contacts in list
+    list_res = client.get("/api/contacts", headers=headers)
+    assert len(list_res.json()) == 2
+

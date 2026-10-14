@@ -8,6 +8,8 @@ from app.schemas.assessment import (
     SafetyOverrideSchema,
 )
 from app.schemas.contact import (
+    ContactBatchCreate,
+    ContactBatchResponse,
     ContactCreate,
     ContactResponse,
     ContactUpdate,

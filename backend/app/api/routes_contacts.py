@@ -6,6 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.dependencies import get_current_user
 from app.schemas.contact import (
+    ContactBatchCreate,
+    ContactBatchResponse,
     ContactCreate,
     ContactResponse,
     ContactUpdate,
@@ -16,6 +18,19 @@ from app.services import contact_service
 from app.services.contact_service import ContactValidationError
 
 router = APIRouter(prefix="/contacts", tags=["contacts"])
+
+
+@router.post("/batch", response_model=ContactBatchResponse, status_code=status.HTTP_201_CREATED)
+async def batch_create_contacts_endpoint(
+    payload: ContactBatchCreate,
+    user: dict[str, Any] = Depends(get_current_user),
+) -> ContactBatchResponse:
+    """Bulk create trusted contacts for the current user."""
+    result = await contact_service.create_contacts_batch(
+        user_id=user["user_id"],
+        contacts=payload.contacts,
+    )
+    return ContactBatchResponse(**result)
 
 
 @router.post("", response_model=ContactResponse, status_code=status.HTTP_201_CREATED)

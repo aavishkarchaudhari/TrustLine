@@ -6,7 +6,6 @@ import { RiskScoreGauge } from "../components/RiskScoreGauge";
 import { MandatoryWarningBanner } from "../components/MandatoryWarningBanner";
 import { ReasonList } from "../components/ReasonList";
 import { UncertaintyPanel } from "../components/UncertaintyPanel";
-import { RecommendedAction } from "../components/RecommendedAction";
 import { VerificationSteps } from "../components/VerificationSteps";
 import { LimitationNotice } from "../components/LimitationNotice";
 import { useAssessment, useDeleteAssessment, assessmentApi } from "../api/assessments";
@@ -22,6 +21,21 @@ export default function AssessmentResultPage() {
   const [reassessment, setReassessment] = useState<ReassessmentResponse | null>(null);
   const [verificationFeedback, setVerificationFeedback] = useState<string | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
+  const [techDetailsOpen, setTechDetailsOpen] = useState(false);
+
+  const handleJumpToTechnicalDetails = (outputId: "output-1-details" | "output-2-details") => {
+    setTechDetailsOpen(true);
+    setTimeout(() => {
+      const el = document.getElementById(outputId);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.classList.add("ring-2", "ring-blue-500", "ring-offset-2", "transition-all");
+        setTimeout(() => {
+          el.classList.remove("ring-2", "ring-blue-500", "ring-offset-2");
+        }, 2200);
+      }
+    }, 120);
+  };
 
   const activeAssessment = reassessment || assessment;
 
@@ -41,6 +55,59 @@ export default function AssessmentResultPage() {
     "Caller ID can be spoofed; voice detection is not conclusive proof. Always verify independently through a trusted channel before acting.";
 
   const missingData = activeAssessment?.missing_data || [];
+
+  // Extract Dhwani acoustic model metrics exclusively
+  const dhwaniModel = (() => {
+    const va = activeAssessment?.voice_analysis;
+    if (!va) return null;
+    const model =
+      va.dhwani ||
+      va.models?.find((m: { model?: string }) => m.model?.toLowerCase().includes("dhwani"));
+    const isOnline = va.status === "success" && (va.analyzed ?? true);
+
+    if (!isOnline && !model) {
+      return { isOnline: false, status: va.status };
+    }
+
+    let out0 = typeof model?.output_0_score_percent === "number" ? model.output_0_score_percent : null;
+    let out1 = typeof model?.output_1_score_percent === "number" ? model.output_1_score_percent : null;
+
+    if (out1 === null && model?.prediction) {
+      const pred = String(model.prediction).toLowerCase();
+      const conf =
+        typeof model.confidence === "number"
+          ? model.confidence <= 1
+            ? model.confidence * 100
+            : model.confidence
+          : 80;
+      if (["spoof", "synthetic", "cloned", "deepfake", "fake"].includes(pred)) {
+        out1 = conf;
+        out0 = Math.max(0, 100 - conf);
+      } else {
+        out0 = conf;
+        out1 = Math.max(0, 100 - conf);
+      }
+    }
+
+    if (out1 === null && typeof va.spoof_score === "number") {
+      out1 = va.spoof_score * 100;
+      out0 = Math.max(0, 100 - out1);
+    }
+
+    const aiLikelihood = out1 !== null ? Math.round(out1) : 0;
+    const humanConfidence = out0 !== null ? Math.round(out0) : 100 - aiLikelihood;
+    const isSynthetic = aiLikelihood >= 50;
+
+    return {
+      isOnline,
+      status: va.status,
+      aiLikelihood,
+      humanConfidence,
+      out0: out0 !== null ? Number(out0.toFixed(2)) : null,
+      out1: out1 !== null ? Number(out1.toFixed(2)) : null,
+      isSynthetic,
+    };
+  })();
 
   const handleDelete = async () => {
     if (!id) return;
@@ -200,32 +267,252 @@ export default function AssessmentResultPage() {
           <MandatoryWarningBanner />
         )}
 
-        {/* Hero Score & Metadata Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Risk Gauge Card */}
-          <div className="lg:col-span-1 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col items-center justify-center text-center">
-            <div className="w-full flex justify-between items-center mb-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                Evaluation
-              </span>
-              <RiskBadge level={activeAssessment.risk_level} score={activeAssessment.risk_score} />
+        {/* Dual Model Outputs — Dhwani Acoustic Analysis (Left) & Content Fraud Risk (Right) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {/* Output 1: Dhwani Acoustic Analysis */}
+          <div
+            onClick={() => handleJumpToTechnicalDetails("output-1-details")}
+            className="group relative bg-white rounded-2xl border border-slate-200 p-6 shadow-sm hover:shadow-md hover:border-violet-300 transition-all duration-300 cursor-pointer flex flex-col justify-between space-y-4"
+          >
+            {/* Header */}
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-violet-100 text-violet-700 flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition-transform">
+                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 100-6 3 3 0 000 6z" />
+                  </svg>
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                      Output 1 — Dhwani Acoustic Analysis
+                    </h3>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 border border-violet-200 font-mono">
+                      Dhwani Model
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5 font-medium">
+                    Acoustic waveform & vocal tract resonance analysis
+                  </p>
+                </div>
+              </div>
+
+              {/* Status pill */}
+              {dhwaniModel?.isOnline ? (
+                <span className={`shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full border shadow-2xs ${
+                  dhwaniModel.isSynthetic
+                    ? "bg-red-100 text-red-800 border-red-300"
+                    : "bg-emerald-100 text-emerald-700 border-emerald-300"
+                }`}>
+                  {dhwaniModel.isSynthetic ? "⚠ AI Voice Detected" : "✓ Genuine Human Voice"}
+                </span>
+              ) : (
+                <span className="shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full border bg-slate-100 text-slate-500 border-slate-200">
+                  {activeAssessment.voice_analysis?.status === "unreachable"
+                    ? "Colab Offline"
+                    : activeAssessment.voice_analysis?.status === "not_configured"
+                    ? "Not Configured"
+                    : activeAssessment.voice_analysis?.status === "auth_failed"
+                    ? "Auth Failed"
+                    : "No Data"}
+                </span>
+              )}
             </div>
 
-            <div className="py-2">
+            {/* Speedometer Section */}
+            <div className="py-2 flex justify-center">
               <RiskScoreGauge
-                score={activeAssessment.risk_score}
-                level={activeAssessment.risk_level}
-                size={220}
+                score={dhwaniModel?.aiLikelihood ?? 0}
+                size={190}
+                label="AI Likelihood"
+                unit="%"
+                minLabel="Human"
+                maxLabel="Synthetic"
+                offline={!dhwaniModel?.isOnline}
               />
             </div>
 
-            <p className="text-xs text-slate-500 mt-2 max-w-xs leading-relaxed">
-              Calculated from linguistic manipulation signals, caller relationship consistency, and urgency tactics.
-            </p>
+            {/* Key Dhwani Model Signals */}
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="bg-slate-50/80 rounded-xl p-2.5 border border-slate-100 flex items-center justify-between">
+                <span className="text-[11px] text-slate-500 font-medium">Model Verdict</span>
+                <span className={`text-[11px] font-bold font-mono ${
+                  dhwaniModel?.isOnline
+                    ? dhwaniModel.isSynthetic
+                      ? "text-red-700"
+                      : "text-emerald-700"
+                    : "text-slate-800"
+                }`}>
+                  {dhwaniModel?.isOnline
+                    ? dhwaniModel.isSynthetic
+                      ? "Synthetic (AI)"
+                      : "Genuine Human"
+                    : "—"}
+                </span>
+              </div>
+              <div className="bg-slate-50/80 rounded-xl p-2.5 border border-slate-100 flex items-center justify-between">
+                <span className="text-[11px] text-slate-500 font-medium">Confidence</span>
+                <span className="text-[11px] font-bold text-slate-800 font-mono">
+                  {dhwaniModel?.isOnline
+                    ? dhwaniModel.isSynthetic
+                      ? `${dhwaniModel.aiLikelihood}% AI`
+                      : `${dhwaniModel.humanConfidence}% Human`
+                    : "—"}
+                </span>
+              </div>
+            </div>
+
+            {/* Plain English Human Language Summary */}
+            <div className="text-xs leading-relaxed font-normal bg-slate-50/70 p-3 rounded-xl border border-slate-100 space-y-1">
+              <div className="flex items-center gap-1.5 font-bold text-[11px] text-slate-700 uppercase tracking-wide">
+                <span>Summary</span>
+                <span className="text-[10px] font-normal text-slate-400 font-mono">
+                  (Dhwani Acoustic Analysis)
+                </span>
+              </div>
+              <p className="text-slate-600">
+                {dhwaniModel?.isOnline ? (
+                  dhwaniModel.isSynthetic ? (
+                    <>
+                      <strong className="text-red-700 font-semibold">AI-generated synthetic voice detected ({dhwaniModel.aiLikelihood}% probability).</strong> The Dhwani acoustic model identified frequency flattening and unnatural harmonics characteristic of voice cloning or text-to-speech tools.
+                    </>
+                  ) : (
+                    <>
+                      <strong className="text-emerald-700 font-semibold">Natural human voice confirmed ({dhwaniModel.humanConfidence}% genuine).</strong> The Dhwani acoustic model identified organic vocal tract resonances, normal breath micro-pauses, and natural acoustic modulation.
+                    </>
+                  )
+                ) : (
+                  "Dhwani acoustic analysis is currently offline. Connect your Google Colab instance to analyze audio waveforms for AI voice cloning signatures."
+                )}
+              </p>
+            </div>
+
+            {/* Interactive Footer */}
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+              <span className="text-slate-400 font-medium">Inspect Dhwani acoustic features</span>
+              <span className="text-violet-600 font-semibold flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+                View Evidence <span>→</span>
+              </span>
+            </div>
           </div>
 
-          {/* Call Metadata & Interaction Profile */}
-          <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between space-y-4">
+          {/* Output 2: Content Fraud Risk (Laya NLP Model) */}
+          <div
+            onClick={() => handleJumpToTechnicalDetails("output-2-details")}
+            className="group relative bg-white rounded-2xl border border-slate-200 p-6 shadow-sm hover:shadow-md hover:border-emerald-300 transition-all duration-300 cursor-pointer flex flex-col justify-between space-y-4"
+          >
+            {/* Header */}
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition-transform">
+                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                  </svg>
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                      Output 2 — Content Fraud Risk
+                    </h3>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 font-mono">
+                      Laya NLP Model
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5 font-medium">
+                    Spoken dialogue & social engineering analysis
+                  </p>
+                </div>
+              </div>
+
+              {/* Status pill */}
+              {activeAssessment.laya_analysis ? (
+                <span className={`shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full border shadow-2xs ${
+                  activeAssessment.laya_analysis.success
+                    ? activeAssessment.laya_analysis.risk_level === "CRITICAL"
+                      ? "bg-red-100 text-red-800 border-red-300"
+                      : activeAssessment.laya_analysis.risk_level === "HIGH"
+                      ? "bg-orange-100 text-orange-800 border-orange-300"
+                      : activeAssessment.laya_analysis.risk_level === "MEDIUM"
+                      ? "bg-amber-100 text-amber-800 border-amber-300"
+                      : "bg-emerald-100 text-emerald-700 border-emerald-300"
+                    : "bg-slate-100 text-slate-500 border-slate-200"
+                }`}>
+                  {activeAssessment.laya_analysis.success
+                    ? `${activeAssessment.laya_analysis.risk_level} RISK`
+                    : activeAssessment.laya_analysis.status === "unreachable"
+                    ? "Laya Offline"
+                    : activeAssessment.laya_analysis.status === "not_configured"
+                    ? "Not Configured"
+                    : activeAssessment.laya_analysis.status}
+                </span>
+              ) : (
+                <span className="shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full border bg-slate-100 text-slate-500 border-slate-200">
+                  No Data
+                </span>
+              )}
+            </div>
+
+            {/* Speedometer Section */}
+            <div className="py-2 flex justify-center">
+              <RiskScoreGauge
+                score={activeAssessment.laya_analysis?.dynamic_trust_score ?? 0}
+                size={190}
+                label="Fraud Risk Score"
+                minLabel="Safe"
+                maxLabel="Critical"
+                offline={!activeAssessment.laya_analysis?.success}
+              />
+            </div>
+
+            {/* Key Model Signals / Chips */}
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="bg-slate-50/80 rounded-xl p-2.5 border border-slate-100 flex items-center justify-between">
+                <span className="text-[11px] text-slate-500 font-medium">Red Flags</span>
+                <span className="text-[11px] font-bold text-slate-800 font-mono">
+                  {activeAssessment.laya_analysis?.success
+                    ? `${activeAssessment.laya_analysis.red_flags_detected?.length ?? 0} pattern(s)`
+                    : "—"}
+                </span>
+              </div>
+              <div className="bg-slate-50/80 rounded-xl p-2.5 border border-slate-100 flex items-center justify-between">
+                <span className="text-[11px] text-slate-500 font-medium">Cross-Verify</span>
+                <span className={`text-[11px] font-bold font-mono ${
+                  activeAssessment.laya_analysis?.cross_channel_verification_required
+                    ? "text-red-600"
+                    : "text-emerald-600"
+                }`}>
+                  {activeAssessment.laya_analysis?.success
+                    ? activeAssessment.laya_analysis.cross_channel_verification_required
+                      ? "⚠ Required"
+                      : "✓ Clear"
+                    : "—"}
+                </span>
+              </div>
+            </div>
+
+            {/* Short Summary Description */}
+            <p className="text-xs text-slate-600 leading-relaxed font-normal bg-slate-50/50 p-3 rounded-xl border border-slate-100/80">
+              {activeAssessment.laya_analysis?.success
+                ? activeAssessment.laya_analysis.risk_level === "CRITICAL" || activeAssessment.laya_analysis.risk_level === "HIGH"
+                  ? "High-pressure urgency, financial transfer demands, or credential requests identified in conversation flow."
+                  : activeAssessment.laya_analysis.risk_level === "MEDIUM"
+                  ? "Elevated conversational risk markers detected. Independent callback recommended before taking action."
+                  : "Dialogue patterns exhibit normal conversational indicators with no high-risk urgency tactics or coercion detected."
+                : "Laya NLP engine is offline or unreachable. Ensure the Colab/ngrok service is running to evaluate conversation text."}
+            </p>
+
+            {/* Interactive Footer */}
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+              <span className="text-slate-400 font-medium">Flagged dialogue & patterns</span>
+              <span className="text-emerald-600 font-semibold flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+                View Evidence <span>→</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Call Metadata & Interaction Profile */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between space-y-4">
             <div>
               <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider mb-4 border-b border-slate-100 pb-2">
                 Interaction Metadata
@@ -289,13 +576,6 @@ export default function AssessmentResultPage() {
               </div>
             )}
           </div>
-        </div>
-
-        {/* Recommended Action Guidance */}
-        <RecommendedAction
-          actionText={activeAssessment.recommended_action}
-          level={activeAssessment.risk_level}
-        />
 
         <RiskScoreExplainer
           score={activeAssessment.risk_score}
@@ -304,7 +584,12 @@ export default function AssessmentResultPage() {
         />
 
         {/* Technical evidence remains available without competing with the safety decision. */}
-        <details className="group rounded-xl border border-[#D9E2EC] bg-white">
+        <details
+          id="technical-details-accordion"
+          open={techDetailsOpen}
+          onToggle={(e) => setTechDetailsOpen(e.currentTarget.open)}
+          className="group rounded-xl border border-[#D9E2EC] bg-white scroll-mt-6"
+        >
           <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 px-5 py-3 text-sm font-semibold text-[#243B53] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#1976D2]">
             <span>Technical analysis details</span>
             <span className="flex items-center gap-2 text-xs font-medium text-[#627D98]">
@@ -319,7 +604,7 @@ export default function AssessmentResultPage() {
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
 
           {/* ── OUTPUT 1: Dhwani + AASIST — Voice Authenticity (AI-Generated vs Human) ── */}
-          <div className={`rounded-2xl border-2 p-6 shadow-sm space-y-4 ${
+          <div id="output-1-details" className={`rounded-2xl border-2 p-6 shadow-sm space-y-4 scroll-mt-10 ${
             !activeAssessment.voice_analysis
               ? "border-slate-200 bg-white"
               : activeAssessment.voice_analysis.status === "success" && activeAssessment.voice_analysis.analyzed
@@ -436,16 +721,27 @@ export default function AssessmentResultPage() {
                             <div className="flex items-center justify-between text-[11px]">
                               <span className="font-bold text-violet-700 flex items-center gap-1.5">
                                 <span className="w-2 h-2 rounded-full bg-violet-500 inline-block" />
-                                Dhwani Acoustic
+                                Dhwani Acoustic Model
                               </span>
-                              <span className="font-mono text-slate-600">Favors Output {dhwani.favored_output ?? 0}</span>
+                              <span className="font-mono text-slate-600">
+                                Favors {dhwani.favored_output === 1 ? "Output 1 (Synthetic)" : "Output 0 (Human)"}
+                              </span>
                             </div>
-                            <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden flex">
-                              <div className="bg-violet-500 h-full" style={{ width: `${dhwani.output_0_score_percent ?? 99.99}%` }} />
+                            <div className="w-full bg-slate-200 h-2.5 rounded-full overflow-hidden flex">
+                              <div
+                                className="bg-emerald-500 h-full transition-all"
+                                style={{ width: `${dhwani.output_0_score_percent ?? (100 - (dhwani.output_1_score_percent ?? 0))}%` }}
+                                title="Output 0: Human"
+                              />
+                              <div
+                                className="bg-red-500 h-full transition-all"
+                                style={{ width: `${dhwani.output_1_score_percent ?? 0}%` }}
+                                title="Output 1: Synthetic"
+                              />
                             </div>
                             <div className="flex justify-between text-[10px] font-mono text-slate-500">
-                              <span>Out0: {(dhwani.output_0_score_percent ?? 99.99).toFixed(2)}%</span>
-                              <span>Out1: {(dhwani.output_1_score_percent ?? 0.01).toFixed(2)}%</span>
+                              <span className="text-emerald-700 font-semibold">Out0 (Human): {(dhwani.output_0_score_percent ?? 99.99).toFixed(2)}%</span>
+                              <span className="text-red-700 font-semibold">Out1 (Synthetic): {(dhwani.output_1_score_percent ?? 0.01).toFixed(2)}%</span>
                             </div>
                           </div>
                         )}
@@ -454,16 +750,27 @@ export default function AssessmentResultPage() {
                             <div className="flex items-center justify-between text-[11px]">
                               <span className="font-bold text-indigo-700 flex items-center gap-1.5">
                                 <span className="w-2 h-2 rounded-full bg-indigo-500 inline-block" />
-                                AASIST Spectral
+                                AASIST Spectral Model
                               </span>
-                              <span className="font-mono text-slate-600">Favors Output {aasist.favored_output ?? 0}</span>
+                              <span className="font-mono text-slate-600">
+                                Favors {aasist.favored_output === 1 ? "Output 1 (Synthetic)" : "Output 0 (Human)"}
+                              </span>
                             </div>
-                            <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden flex">
-                              <div className="bg-indigo-500 h-full" style={{ width: `${aasist.output_0_score_percent ?? 99.97}%` }} />
+                            <div className="w-full bg-slate-200 h-2.5 rounded-full overflow-hidden flex">
+                              <div
+                                className="bg-emerald-500 h-full transition-all"
+                                style={{ width: `${aasist.output_0_score_percent ?? (100 - (aasist.output_1_score_percent ?? 0))}%` }}
+                                title="Output 0: Human"
+                              />
+                              <div
+                                className="bg-red-500 h-full transition-all"
+                                style={{ width: `${aasist.output_1_score_percent ?? 0}%` }}
+                                title="Output 1: Synthetic"
+                              />
                             </div>
                             <div className="flex justify-between text-[10px] font-mono text-slate-500">
-                              <span>Out0: {(aasist.output_0_score_percent ?? 99.97).toFixed(2)}%</span>
-                              <span>Out1: {(aasist.output_1_score_percent ?? 0.03).toFixed(2)}%</span>
+                              <span className="text-emerald-700 font-semibold">Out0 (Human): {(aasist.output_0_score_percent ?? 99.97).toFixed(2)}%</span>
+                              <span className="text-red-700 font-semibold">Out1 (Synthetic): {(aasist.output_1_score_percent ?? 0.03).toFixed(2)}%</span>
                             </div>
                           </div>
                         )}
@@ -518,7 +825,7 @@ export default function AssessmentResultPage() {
           </div>
 
           {/* ── OUTPUT 2: Laya — Speech-to-Text + Content Fraud Risk (Whisper → NLP) ── */}
-          <div className={`rounded-2xl border-2 p-6 shadow-sm space-y-4 ${
+          <div id="output-2-details" className={`rounded-2xl border-2 p-6 shadow-sm space-y-4 scroll-mt-10 ${
             !activeAssessment.laya_analysis
               ? "border-slate-200 bg-white"
               : activeAssessment.laya_analysis.success

@@ -357,3 +357,62 @@ async def test_analyze_voice_call_safety_report_format(mock_service):
         assert d["models_agree"] is True
         assert d["dhwani"]["output_0_score_percent"] == 99.99
 
+
+@pytest.mark.asyncio
+async def test_analyze_voice_ai_voice_detected_output_1(mock_service):
+    """When Dhwani acoustic model favors Output 1, spoof score reflects high AI likelihood."""
+    colab_report = {
+        "title": "TrustLine Call Safety Report",
+        "request_id": "ai-voice-test-8899",
+        "call_duration_seconds": 18.2,
+        "voice_analysis": {
+            "result": "Dhwani acoustic model detected synthetic voice signatures",
+            "explanation": "Dhwani acoustic model detected synthetic voice signatures (96.8% Output 1).",
+            "models_agree_on_favored_output": True,
+            "favored_output": 1,
+            "average_model_score_percent": 96.8,
+            "score_label": "Softmax score for Output 1: Synthetic/AI Voice",
+            "models": [
+                {
+                    "model": "Dhwani",
+                    "output_0_score_percent": 3.2,
+                    "output_1_score_percent": 96.8,
+                    "favored_output": 1,
+                },
+                {
+                    "model": "AASIST",
+                    "output_0_score_percent": 5.1,
+                    "output_1_score_percent": 94.9,
+                    "favored_output": 1,
+                },
+            ],
+        },
+        "scam_content_analysis": {
+            "status": "Not analyzed",
+            "message": "The spoken content has not yet been checked for scam indicators.",
+        },
+        "recommended_action": "Do not trust caller identity. Verify through known secondary channels.",
+    }
+
+    mock_response = httpx.Response(
+        status_code=200,
+        json=colab_report,
+        request=httpx.Request("POST", "https://test.ngrok-free.dev/analyze"),
+    )
+
+    with patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post:
+        mock_post.return_value = mock_response
+
+        result = await mock_service.analyze_voice(b"fake-ai-audio-bytes-wav", filename="ai_call.wav")
+
+        assert result.success is True
+        assert result.status == "success"
+        assert result.analyzed is True
+        # Output 1 is synthetic/spoof: spoof_score is >= 0.90
+        assert result.spoof_score == 0.968
+        assert result.favored_output == 1
+        assert result.dhwani["output_1_score_percent"] == 96.8
+        assert result.dhwani["favored_output"] == 1
+        assert "synthetic voice" in result.interpretation_note.lower()
+
+
