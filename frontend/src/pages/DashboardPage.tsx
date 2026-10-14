@@ -57,41 +57,41 @@ export default function DashboardPage() {
       <Navbar />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-        {/* Welcome Hero Banner */}
-        <div className="bg-[#102A43] rounded-2xl p-6 sm:p-8 text-white shadow-md shadow-slate-900/10 relative overflow-hidden">
-          <div className="absolute right-0 top-0 bottom-0 w-1/3 bg-gradient-to-l from-blue-500/10 to-transparent pointer-events-none" />
+        {/* Pindrop-Style Light Enterprise Hero Banner */}
+        <div className="pindrop-light-card rounded-2xl p-6 sm:p-8 bg-white border border-slate-200 relative overflow-hidden shadow-sm">
+          <div className="absolute right-0 top-0 bottom-0 w-1/3 bg-gradient-to-l from-orange-50 via-amber-50/30 to-transparent pointer-events-none" />
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div>
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-blue-200 text-xs font-semibold backdrop-blur-sm mb-3">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                TrustLine Real-Time Heuristic Defense
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-orange-50 text-orange-700 text-xs font-mono font-semibold border border-orange-200/90 mb-3">
+                <span className="w-2 h-2 rounded-full bg-orange-500 animate-pulse"></span>
+                <span>Dhwani Acoustic Engine &amp; Laya Stack Active</span>
               </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-                Welcome back, {user?.display_name?.split(" ")[0] || "User"}
+              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900">
+                Welcome back, {user?.display_name?.split(" ")[0] || "Operator"}
               </h1>
-              <p className="text-blue-100/80 text-sm mt-1 max-w-xl leading-relaxed">
-                Analyze suspected voice clone calls, evaluate imposter manipulation patterns, and safeguard family & enterprise assets.
+              <p className="text-slate-600 text-sm mt-1 max-w-xl leading-relaxed">
+                Acoustic waveform analysis, relational address-book consistency, and emergency forensic call bridging for active call defense.
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
               <Link
                 to="/assessments/new"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-semibold text-sm bg-blue-500 hover:bg-blue-400 text-white shadow-md shadow-blue-500/25 transition-all hover:scale-[1.02]"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white shadow-sm shadow-orange-500/25 transition-all hover:scale-[1.02]"
               >
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
                 </svg>
-                New Assessment
+                <span>New Voice Assessment</span>
               </Link>
               <Link
                 to="/contacts"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-semibold text-sm bg-white/10 hover:bg-white/20 text-white border border-white/20 backdrop-blur-sm transition-all"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-semibold text-xs sm:text-sm bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 shadow-xs transition-all"
               >
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
                 </svg>
-                Manage Contacts ({contacts.length})
+                <span>Contacts ({contacts.length})</span>
               </Link>
             </div>
           </div>

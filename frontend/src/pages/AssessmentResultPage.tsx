@@ -68,7 +68,18 @@ export default function AssessmentResultPage() {
     const isOnline = va.status === "success" && (va.analyzed ?? true);
 
     if (!isOnline && !model) {
-      return { isOnline: false, status: va.status };
+      return {
+        isOnline: false,
+        status: va.status,
+        aiLikelihood: 0,
+        humanConfidence: 0,
+        rawAiLikelihood: 0,
+        rawHumanConfidence: 0,
+        gaugeDisplay: undefined,
+        out0: null as number | null,
+        out1: null as number | null,
+        isSynthetic: false,
+      };
     }
 
     let out0 = typeof model?.output_0_score_percent === "number" ? model.output_0_score_percent : null;
@@ -96,15 +107,34 @@ export default function AssessmentResultPage() {
       out0 = Math.max(0, 100 - out1);
     }
 
-    const aiLikelihood = out1 !== null ? Math.round(out1) : 0;
-    const humanConfidence = out0 !== null ? Math.round(out0) : 100 - aiLikelihood;
-    const isSynthetic = aiLikelihood >= 50;
+    const rawAiLikelihood = out1 !== null ? out1 : 0;
+    const rawHumanConfidence = out0 !== null ? out0 : 100 - rawAiLikelihood;
+    const aiLikelihood = Math.round(rawAiLikelihood);
+    const humanConfidence = Math.round(rawHumanConfidence);
+    const isSynthetic = rawAiLikelihood >= 50;
+
+    // Format continuous precision readout for the speedometer gauge
+    let gaugeDisplay: string | undefined = undefined;
+    if (out1 !== null) {
+      if (out1 > 0 && out1 < 0.1) {
+        gaugeDisplay = "<0.1";
+      } else if (out1 > 99.9 && out1 < 100) {
+        gaugeDisplay = "99.9";
+      } else if (out1 % 1 !== 0) {
+        gaugeDisplay = out1.toFixed(1);
+      } else {
+        gaugeDisplay = String(Math.round(out1));
+      }
+    }
 
     return {
       isOnline,
       status: va.status,
       aiLikelihood,
       humanConfidence,
+      rawAiLikelihood,
+      rawHumanConfidence,
+      gaugeDisplay,
       out0: out0 !== null ? Number(out0.toFixed(2)) : null,
       out1: out1 !== null ? Number(out1.toFixed(2)) : null,
       isSynthetic,
@@ -368,6 +398,7 @@ export default function AssessmentResultPage() {
             <div className="py-2 flex justify-center">
               <RiskScoreGauge
                 score={dhwaniModel?.aiLikelihood ?? 0}
+                displayScore={dhwaniModel?.gaugeDisplay}
                 size={190}
                 label="AI Likelihood"
                 unit="%"
@@ -400,8 +431,8 @@ export default function AssessmentResultPage() {
                 <span className="text-[11px] font-bold text-slate-800 font-mono">
                   {dhwaniModel?.isOnline
                     ? dhwaniModel.isSynthetic
-                      ? `${dhwaniModel.aiLikelihood}% AI`
-                      : `${dhwaniModel.humanConfidence}% Human`
+                      ? `${dhwaniModel.out1 !== null ? `${dhwaniModel.out1}%` : `${dhwaniModel.aiLikelihood}%`} AI`
+                      : `${dhwaniModel.out0 !== null ? `${dhwaniModel.out0}%` : `${dhwaniModel.humanConfidence}%`} Human`
                     : "—"}
                 </span>
               </div>
@@ -419,11 +450,11 @@ export default function AssessmentResultPage() {
                 {dhwaniModel?.isOnline ? (
                   dhwaniModel.isSynthetic ? (
                     <>
-                      <strong className="text-red-700 font-semibold">AI-generated synthetic voice detected ({dhwaniModel.aiLikelihood}% probability).</strong> The Dhwani acoustic model identified frequency flattening and unnatural harmonics characteristic of voice cloning or text-to-speech tools.
+                      <strong className="text-red-700 font-semibold">AI-generated synthetic voice detected ({dhwaniModel.out1 !== null ? `${dhwaniModel.out1}%` : `${dhwaniModel.aiLikelihood}%`} probability).</strong> The Dhwani acoustic model identified frequency flattening and unnatural harmonics characteristic of voice cloning or text-to-speech tools.
                     </>
                   ) : (
                     <>
-                      <strong className="text-emerald-700 font-semibold">Natural human voice confirmed ({dhwaniModel.humanConfidence}% genuine).</strong> The Dhwani acoustic model identified organic vocal tract resonances, normal breath micro-pauses, and natural acoustic modulation.
+                      <strong className="text-emerald-700 font-semibold">Natural human voice confirmed ({dhwaniModel.out0 !== null ? `${dhwaniModel.out0}%` : `${dhwaniModel.humanConfidence}%`} genuine).</strong> The Dhwani acoustic model identified organic vocal tract resonances, normal breath micro-pauses, and natural acoustic modulation ({dhwaniModel.out1 !== null ? (dhwaniModel.out1 < 0.1 ? "<0.1%" : `${dhwaniModel.out1}%`) : "0%"} synthetic risk).
                     </>
                   )
                 ) : (

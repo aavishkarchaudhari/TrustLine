@@ -3,6 +3,7 @@ import type { RiskLevel } from "../types";
 
 export interface RiskScoreGaugeProps {
   score: number;
+  displayScore?: string;
   level?: RiskLevel;
   size?: number;
   label?: string;
@@ -14,6 +15,7 @@ export interface RiskScoreGaugeProps {
 
 export const RiskScoreGauge: React.FC<RiskScoreGaugeProps> = ({
   score,
+  displayScore,
   level,
   size = 180,
   label = "Risk Score",
@@ -128,7 +130,7 @@ export const RiskScoreGauge: React.FC<RiskScoreGaugeProps> = ({
           <>
             <div className="flex items-baseline">
               <span className={`text-3xl font-extrabold tracking-tight font-mono ${currentTheme.text}`}>
-                {normalizedScore}
+                {displayScore ?? normalizedScore}
               </span>
               {unit && (
                 <span className={`text-sm font-bold font-mono ml-0.5 ${currentTheme.text}`}>
