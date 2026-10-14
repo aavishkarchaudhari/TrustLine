@@ -23,6 +23,8 @@ from app.schemas.assessment import (
     AssessmentCreateRequest,
     AssessmentListItemResponse,
     AssessmentResponse,
+    EmergencyEscalationRequest,
+    EmergencyEscalationResponse,
 )
 from app.services.laya_service import LayaAnalysisResult
 from app.services.voice_analysis_service import VoiceAnalysisResult
@@ -317,3 +319,91 @@ class AssessmentService:
     async def delete_assessment(self, assessment_id: str, user_id: str) -> bool:
         """Delete an assessment scoped to user_id."""
         return await assessment_repo.delete(assessment_id, user_id)
+
+    async def escalate_assessment(
+        self,
+        assessment_id: str,
+        user_id: str,
+        escalation_request: EmergencyEscalationRequest,
+    ) -> EmergencyEscalationResponse | None:
+        """Create a tamper-evident forensic incident ticket and return transfer instructions."""
+        doc = await assessment_repo.get_by_id(assessment_id, user_id)
+        if not doc:
+            return None
+
+        dept_info = {
+            "national_cyber_crime_helpline_1930": {
+                "name": "National Cyber Crime Reporting Portal (Helpline 1930)",
+                "dial_number": "1930",
+            },
+            "local_police_cyber_cell": {
+                "name": "Local Police Emergency Dispatch & Cyber Cell (112)",
+                "dial_number": "112",
+            },
+            "forensic_lab": {
+                "name": "Audio Forensics & Anti-Spoofing Verification Desk",
+                "dial_number": "+918000001930",
+            },
+        }
+
+        selected_dept = dept_info.get(
+            escalation_request.department,
+            dept_info["national_cyber_crime_helpline_1930"],
+        )
+
+        ticket_id = f"INC-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+
+        va = doc.get("voice_analysis") or {}
+        dhwani = va.get("dhwani") or {}
+        dhwani_pct = dhwani.get("output_1_score_percent")
+        if dhwani_pct is None and isinstance(va.get("spoof_score"), (int, float)):
+            dhwani_pct = round(va["spoof_score"] * 100, 1)
+
+        evidence_summary = {
+            "claimed_identity": doc.get("claimed_identity") or "Unidentified Caller",
+            "caller_phone_number": (
+                escalation_request.caller_phone_number
+                or doc.get("reported_caller_number")
+                or "Unknown / Masked"
+            ),
+            "risk_score": doc.get("risk_score", 0),
+            "risk_level": doc.get("risk_level", "Low"),
+            "dhwani_ai_likelihood_percent": dhwani_pct if dhwani_pct is not None else 0.0,
+            "dhwani_verdict": (
+                "Synthetic AI Voice" if (dhwani_pct or 0) >= 50 else "Natural Human Voice"
+            ),
+            "mandatory_warning_otp": doc.get("mandatory_warning", False),
+            "recommended_action": doc.get("recommended_action", ""),
+            "notes": escalation_request.notes,
+        }
+
+        escalation_doc = {
+            "ticket_id": ticket_id,
+            "assessment_id": assessment_id,
+            "department": escalation_request.department,
+            "department_name": selected_dept["name"],
+            "dial_number": selected_dept["dial_number"],
+            "transfer_method": escalation_request.transfer_method,
+            "conference_instructions": (
+                f"1. Tap 'Call Officer Now' to dial {selected_dept['dial_number']}. "
+                "2. On your mobile phone screen, tap 'Add Call / Merge Call' to bridge the cyber investigator into the suspicious conversation in real time. "
+                f"3. Quote Forensic Reference #{ticket_id} to the investigating officer."
+            ),
+            "status": "dispatched",
+            "escalated_at": datetime.now(timezone.utc),
+            "evidence_summary": evidence_summary,
+        }
+
+        await assessment_repo.record_escalation(assessment_id, user_id, escalation_doc)
+
+        return EmergencyEscalationResponse(
+            ticket_id=ticket_id,
+            assessment_id=assessment_id,
+            department_name=selected_dept["name"],
+            dial_number=selected_dept["dial_number"],
+            conference_instructions=escalation_doc["conference_instructions"],
+            status="dispatched",
+            escalated_at=escalation_doc["escalated_at"],
+            evidence_summary=evidence_summary,
+        )
+

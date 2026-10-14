@@ -11,6 +11,8 @@ import type {
   AssessmentListItem,
   VerificationCreate,
   ReassessmentResponse,
+  EmergencyEscalationRequest,
+  EmergencyEscalationResponse,
 } from "../types";
 
 export const assessmentApi = {
@@ -22,6 +24,12 @@ export const assessmentApi = {
   recordVerification: async (id: string, payload: VerificationCreate): Promise<ReassessmentResponse> => {
     // Phase 7 backend endpoint POST /assessments/:id/verification
     return apiClient.request<ReassessmentResponse>(`/assessments/${id}/verification`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+  escalate: async (id: string, payload: EmergencyEscalationRequest): Promise<EmergencyEscalationResponse> => {
+    return apiClient.request<EmergencyEscalationResponse>(`/assessments/${id}/escalate`, {
       method: "POST",
       body: JSON.stringify(payload),
     });

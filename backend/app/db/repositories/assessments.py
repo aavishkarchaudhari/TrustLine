@@ -49,6 +49,21 @@ async def delete(assessment_id: str, user_id: str) -> bool:
     return res.deleted_count > 0
 
 
+async def record_escalation(
+    assessment_id: str, user_id: str, escalation_doc: dict[str, Any]
+) -> bool:
+    """Record a forensic escalation event on an assessment scoped to user_id."""
+    db = get_database()
+    res = await db.assessments.update_one(
+        {"assessment_id": assessment_id, "user_id": user_id},
+        {
+            "$push": {"escalation_events": escalation_doc},
+            "$set": {"latest_escalation": escalation_doc},
+        },
+    )
+    return res.modified_count > 0
+
+
 async def ensure_indexes() -> None:
     """Ensure unique index on assessment_id and compound index on (user_id, created_at DESC)."""
     db = get_database()
@@ -63,4 +78,6 @@ class AssessmentRepository:
     get_by_id = staticmethod(get_by_id)
     list_by_user = staticmethod(list_by_user)
     delete = staticmethod(delete)
+    record_escalation = staticmethod(record_escalation)
     ensure_indexes = staticmethod(ensure_indexes)
+

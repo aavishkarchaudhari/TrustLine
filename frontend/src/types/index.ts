@@ -211,3 +211,34 @@ export interface ReassessmentResponse extends AssessmentResponse {
   verification_event: VerificationEvent;
 }
 
+/* ── Emergency Escalation & Call Transfer types ─────────────── */
+
+export interface EmergencyEscalationRequest {
+  department?: string;               // national_cyber_crime_helpline_1930 | local_police_cyber_cell
+  transfer_method?: string;          // conference_bridge | direct_dispatch | sos_alert
+  caller_phone_number?: string;
+  notes?: string;
+}
+
+export interface EmergencyEscalationResponse {
+  ticket_id: string;
+  assessment_id: string;
+  department_name: string;
+  dial_number: string;
+  conference_instructions: string;
+  status: string;
+  escalated_at: string;
+  evidence_summary: {
+    claimed_identity?: string;
+    caller_phone_number?: string;
+    risk_score?: number;
+    risk_level?: string;
+    dhwani_ai_likelihood_percent?: number;
+    dhwani_verdict?: string;
+    mandatory_warning_otp?: boolean;
+    recommended_action?: string;
+    notes?: string;
+  };
+}
+
+

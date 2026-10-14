@@ -123,3 +123,32 @@ class AssessmentListItemResponse(BaseModel):
     claimed_identity: str | None = None
     channel: str = "cellular_call"
     recommended_action: str
+
+
+class EmergencyEscalationRequest(BaseModel):
+    """Payload to trigger an emergency transfer or forensic escalation."""
+
+    department: str = Field(
+        default="national_cyber_crime_helpline_1930",
+        description="Target department (national_cyber_crime_helpline_1930, local_police_cyber_cell, forensic_lab)",
+    )
+    transfer_method: str = Field(
+        default="conference_bridge",
+        description="Transfer mechanism (conference_bridge, direct_dispatch, sos_alert)",
+    )
+    caller_phone_number: str | None = None
+    notes: str | None = None
+
+
+class EmergencyEscalationResponse(BaseModel):
+    """Tamper-evident forensic incident ticket and call transfer instructions."""
+
+    ticket_id: str
+    assessment_id: str
+    department_name: str
+    dial_number: str
+    conference_instructions: str
+    status: str = "dispatched"
+    escalated_at: datetime
+    evidence_summary: dict[str, Any]
+

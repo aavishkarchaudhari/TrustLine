@@ -30,6 +30,8 @@ from app.schemas.assessment import (
     AssessmentCreateRequest,
     AssessmentListItemResponse,
     AssessmentResponse,
+    EmergencyEscalationRequest,
+    EmergencyEscalationResponse,
 )
 from app.services.assessment_service import AssessmentService
 from app.services.laya_service import LayaAnalysisResult, laya_analysis_service
@@ -245,3 +247,28 @@ async def delete_assessment(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Assessment not found.",
         )
+
+
+@router.post(
+    "/{assessment_id}/escalate",
+    response_model=EmergencyEscalationResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def escalate_assessment(
+    assessment_id: str,
+    payload: EmergencyEscalationRequest,
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> EmergencyEscalationResponse:
+    """Trigger emergency call transfer bridging instructions and generate forensic incident ticket."""
+    result = await assessment_service.escalate_assessment(
+        assessment_id=assessment_id,
+        user_id=current_user["user_id"],
+        escalation_request=payload,
+    )
+    if result is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Assessment not found.",
+        )
+    return result
+

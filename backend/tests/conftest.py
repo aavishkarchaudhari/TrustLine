@@ -138,6 +138,23 @@ class MockAssessmentsCollection:
                 return DeleteResult(1)
         return DeleteResult(0)
 
+    async def update_one(self, query, update):
+        class UpdateResult:
+            def __init__(self, count):
+                self.modified_count = count
+
+        for doc in self.docs:
+            if all(doc.get(k) == v for k, v in query.items()):
+                if "$set" in update:
+                    doc.update(update["$set"])
+                if "$push" in update:
+                    for k, val in update["$push"].items():
+                        if k not in doc or not isinstance(doc[k], list):
+                            doc[k] = []
+                        doc[k].append(val)
+                return UpdateResult(1)
+        return UpdateResult(0)
+
     async def create_index(self, key, unique=False):
         return None
 

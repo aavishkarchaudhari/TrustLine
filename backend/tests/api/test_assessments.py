@@ -543,3 +543,42 @@ def test_create_assessment_from_audio_with_voice_service_failure_graceful_partia
     # Voice group score must be 0 (no penalty for unavailable evidence, Rule P5)
     assert result["group_scores"]["voice"] == 0
     assert result["voice_analysis"]["status"] == "timeout"
+
+
+def test_escalate_assessment_success(client):
+    """Emergency escalation generates forensic incident ticket and transfer instructions."""
+    headers = _get_auth_headers(client, "escalate_user@example.com")
+    create_res = client.post(
+        "/api/assessments",
+        json={
+            "transcript": "Transfer 50000 rupees immediately to this UPI ID or your account will be frozen.",
+            "reported_caller_number": "+919876543210",
+            "claimed_identity": "Police Officer",
+            "consent_to_store_transcript": True,
+        },
+        headers=headers,
+    )
+    assert create_res.status_code == 201
+    assessment_id = create_res.json()["assessment_id"]
+
+    escalate_res = client.post(
+        f"/api/assessments/{assessment_id}/escalate",
+        json={
+            "department": "national_cyber_crime_helpline_1930",
+            "transfer_method": "conference_bridge",
+            "notes": "Suspect is aggressively threatening immediate arrest.",
+        },
+        headers=headers,
+    )
+    assert escalate_res.status_code == 200
+    data = escalate_res.json()
+
+    assert data["assessment_id"] == assessment_id
+    assert data["ticket_id"].startswith("INC-")
+    assert data["dial_number"] == "1930"
+    assert "1930" in data["department_name"]
+    assert "Add Call / Merge Call" in data["conference_instructions"]
+    assert data["status"] == "dispatched"
+    assert data["evidence_summary"]["caller_phone_number"] == "+919876543210"
+    assert data["evidence_summary"]["notes"] == "Suspect is aggressively threatening immediate arrest."
+

@@ -8,6 +8,7 @@ import { ReasonList } from "../components/ReasonList";
 import { UncertaintyPanel } from "../components/UncertaintyPanel";
 import { VerificationSteps } from "../components/VerificationSteps";
 import { LimitationNotice } from "../components/LimitationNotice";
+import { EmergencyTransferModal } from "../components/EmergencyTransferModal";
 import { useAssessment, useDeleteAssessment, assessmentApi } from "../api/assessments";
 import type { VerificationCreate, ReassessmentResponse, RiskReason } from "../types";
 
@@ -22,6 +23,7 @@ export default function AssessmentResultPage() {
   const [verificationFeedback, setVerificationFeedback] = useState<string | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
   const [techDetailsOpen, setTechDetailsOpen] = useState(false);
+  const [emergencyModalOpen, setEmergencyModalOpen] = useState(false);
 
   const handleJumpToTechnicalDetails = (outputId: "output-1-details" | "output-2-details") => {
     setTechDetailsOpen(true);
@@ -247,6 +249,13 @@ export default function AssessmentResultPage() {
 
           <div className="flex items-center gap-2">
             <button
+              onClick={() => setEmergencyModalOpen(true)}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-red-300 bg-gradient-to-r from-red-600 to-rose-600 text-xs font-bold text-white hover:from-red-700 hover:to-rose-700 shadow-sm transition-all"
+            >
+              <span className="w-2 h-2 rounded-full bg-white animate-ping" />
+              <span>Transfer Call (1930)</span>
+            </button>
+            <button
               onClick={() => window.print()}
               className="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-sm"
             >
@@ -258,6 +267,42 @@ export default function AssessmentResultPage() {
               className="px-3.5 py-1.5 rounded-xl border border-red-200 bg-red-50 text-xs font-semibold text-red-700 hover:bg-red-100 transition-colors shadow-sm"
             >
               Delete
+            </button>
+          </div>
+        </div>
+
+        {/* Live Suspicious Call Real-Time Emergency Transfer Bar */}
+        <div className="bg-gradient-to-r from-red-50 via-rose-50 to-amber-50 rounded-2xl border border-red-200/80 p-4 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-red-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+              </svg>
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-black text-red-700 uppercase tracking-wide">
+                  Active Suspicious Call In Progress?
+                </span>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-800 border border-red-200">
+                  Real-Time SOS
+                </span>
+              </div>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Transfer and bridge this call directly to the <strong>National Cyber Crime Helpline (1930)</strong> with your live Dhwani voice evidence.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+            <button
+              onClick={() => setEmergencyModalOpen(true)}
+              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm transition-all active:scale-95"
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+              <span>Emergency Transfer & Bridge Call</span>
             </button>
           </div>
         </div>
@@ -1082,6 +1127,25 @@ export default function AssessmentResultPage() {
         {/* Standing Limitation Notice */}
         <LimitationNotice customText={limitations} />
       </main>
+
+      {/* Floating Emergency SOS Transfer Button for quick one-tap access */}
+      <div className="fixed bottom-6 right-6 z-40">
+        <button
+          onClick={() => setEmergencyModalOpen(true)}
+          className="flex items-center gap-2.5 px-4 py-3 rounded-full bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs shadow-xl shadow-red-500/30 transition-transform active:scale-95 border-2 border-white/80"
+          title="Transfer active call to Cyber Police (1930)"
+        >
+          <span className="w-2.5 h-2.5 rounded-full bg-white animate-ping" />
+          <span>🚨 Transfer Call (1930)</span>
+        </button>
+      </div>
+
+      {/* Emergency Transfer Modal */}
+      <EmergencyTransferModal
+        assessment={activeAssessment}
+        isOpen={emergencyModalOpen}
+        onClose={() => setEmergencyModalOpen(false)}
+      />
     </div>
   );
 }
